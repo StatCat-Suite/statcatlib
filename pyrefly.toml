@@ -78,7 +78,32 @@ explicit-any = false
 # effect of turning a checker on.
 implicit-reexport = false
 
-# ── tests/ ────────────────────────────────────────────────────────────────
+# ── pyrefly 1.5 ───────────────────────────────────────────────────────────
+# Four rules 1.5 added, measured when the bump landed (counts: src / tests),
+# subtracted as sdmxlib subtracts them (StatCat-Suite/sdmxlib#494). The same
+# release's `not-a-type` found three annotations written `list[str]` inside a
+# class with a `list` method, which resolved to the method; they are fixed in
+# code as `builtins.list[str]`.
+#
+# TEMPORARY in src/. Turn these back on one at a time, each in its own PR:
+# 433 / 312 — every *use* of a value typed `Any`, at the boundaries CLAUDE.md
+# allows it (duckdb rows, `make_unloaded`). The literal `Any` tokens are
+# ratcheted by `just check-any`; this counts their reach.
+explicit-any-use = false
+# 180 / 400 — a value with an implicit `Any` inside, mostly from duckdb,
+# lancedb and pyarrow, which ship no precise types.
+partially-unknown-type = false
+#
+# Standing subtractions:
+# 114 / 200 — `_name` read outside its class: the check ruff's SLF001 makes,
+# off for the reason CLAUDE.md records (it cannot see package boundaries).
+protected-access = false
+# 27 / 26 — a type unknown because it came from an error already reported or
+# suppressed (mostly pyarrow's untyped surface): a duplicate of the finding at
+# its source.
+unknown-from-error = false
+
+# ── tests/────────────────────────────────────────────────────────────────
 # Checked, but not required to be annotated. `ruff.toml` already
 # exempts tests from `ANN`; demanding annotations here would contradict that
 # decision rather than extend it.

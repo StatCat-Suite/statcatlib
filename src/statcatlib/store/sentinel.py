@@ -84,7 +84,7 @@ def make_unloaded(field: str) -> Any:
     The hole is one line wide: the value is opaque, and touching it raises
     `NotLoadedError` at runtime.
     """
-    # No `# noqa: ANN401` here: ruff.toml ignores ANN401 project-wide, and a
+    # No ANN401 suppression here: ruff.toml ignores ANN401 project-wide, and a
     # suppression for an ignored rule suppresses nothing. Add it if the rule is
     # turned on.
     if field not in _cache:

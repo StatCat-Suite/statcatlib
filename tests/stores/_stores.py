@@ -27,6 +27,7 @@ host, and nothing here builds a credential.
 from __future__ import annotations
 
 import base64
+import builtins
 import hashlib
 import hmac
 import http.client
@@ -331,7 +332,7 @@ class RecordingOps(_ObjectOps):
             pytest.fail(f"an upload called {call} on {path}")
         self.calls.append((call, path))
 
-    def called(self, call: str) -> list[str]:
+    def called(self, call: str) -> builtins.list[str]:
         """The paths of each call named *call*."""
         return [path for name, path in self.calls if name == call]
 
@@ -372,7 +373,7 @@ class ReadingOps(_ObjectOps):
         super().__init__(store)
         self.reads: list[str] = []
 
-    def under(self, prefix: str) -> list[str]:
+    def under(self, prefix: str) -> builtins.list[str]:
         """The paths read that start with *prefix*."""
         return [path for path in self.reads if path.startswith(prefix)]
 

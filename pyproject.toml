@@ -47,7 +47,7 @@ Documentation = "https://statcat-suite.github.io/statcatlib"
 Changelog = "https://github.com/StatCat-Suite/statcatlib/blob/main/CHANGELOG.md"
 
 [build-system]
-requires = ["uv_build>=0.11.6,<0.14.0"]
+requires = ["uv_build>=0.13.13,<0.14.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
@@ -118,14 +118,14 @@ dev = [
     # The checkers are capped, as sdmxlib's are: uv.lock is gitignored, so an
     # uncapped checker's next release would change what `just ci` reports
     # without a commit. A bump goes in its own PR, with its findings fixed.
-    "pydoclint>=0.11.1,<0.12",
-    "pyrefly>=1.4.0,<1.5",
+    "pydoclint>=0.12.0,<0.13",
+    "pyrefly>=1.5.2,<1.6",
     "pytest>=9.0.3",
     "pytest-cov>=7.1.0",
     "pytest-httpx>=0.35",
     "pytest-xdist>=3.8",
     "rich>=15.0",
-    "ruff>=0.17.1,<0.18",
+    "ruff>=0.17.6,<0.18",
     "sentence-transformers>=3.0",
     "typer>=0.15",
     "watchfiles>=1.1.1",
