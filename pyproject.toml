@@ -29,7 +29,7 @@ dependencies = [
     "httpx>=0.28",
     # <0.90: every suite library is pre-1.0, so a minor bump may break
     # (GH-67).
-    "sdmxlib>=0.89,<0.90",
+    "sdmxlib>=0.95,<0.96",
 ]
 
 [project.optional-dependencies]
