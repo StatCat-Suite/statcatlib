@@ -9,6 +9,7 @@ gives, so roots and tombstones sit anywhere against the window.
 
 from __future__ import annotations
 
+import builtins
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, override
@@ -70,7 +71,7 @@ class RecordingOps(_ObjectOps):
         self.calls: list[tuple[str, str]] = []
         self.fail: set[str] = set()
 
-    def called(self, call: str) -> list[str]:
+    def called(self, call: str) -> builtins.list[str]:
         """The paths of each call named *call*, in order."""
         return [path for name, path in self.calls if name == call]
 
