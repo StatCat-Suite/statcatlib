@@ -2,6 +2,31 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.22.0] - 2026-12-05
+
+statcatlib requires `sdmxlib>=0.95,<0.96`. sdmxlib 0.95 keeps the store
+schema at 2.52, and the `statcat` schema, section format and search index
+format do not change, so no catalog is rebuilt or re-indexed.
+
+### Bug Fixes
+
+- **blob**: Redact the SAS signature from httpx's request log (GH-171)
+- **cli**: Report SAS signing from the store, and document each command's SAS permissions (GH-171)
+
+### Features
+
+- **cli**: Sign with a container SAS as an explicit, refusable unsafe opt-in (GH-171)
+
+### Miscellaneous
+
+- **deps**: Require sdmxlib 0.95
+- **deps**: Pyrefly 1.5.2, pydoclint 0.12, ruff 0.17.6 and uv_build 0.13.13
+
+### Testing
+
+- Run the test tiers in parallel with pytest-xdist (GH-166)
+- **stores**: Seal the 200-table mix and upload it in parallel
+
 ## [0.21.0] - 2026-11-18
 
 ### Breaking Changes
