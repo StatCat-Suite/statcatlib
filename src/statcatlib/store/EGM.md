@@ -90,11 +90,10 @@ constants, `IncompatibleCatalogError`, `IncompatibleIndexError`, `Row` and
   `../_errors.py` and re-exported here): a legacy layout, a
   `manifest.json` the Inventory did not record, another `statcat` schema
   version, a search manifest of a version outside `lance._READABLE_VERSIONS`,
-  a search over a version 3 index, or a filesystem without hard links.
+  or a filesystem without hard links.
   `IncompatibleIndexError` (`ValueError`).
 - `_Store._search_index()`: the `LanceIndex` every search entry point reads,
-  `None` without lancedb or an index; it calls `check_searchable()` first,
-  before any early return.
+  `None` without lancedb or an index.
 - `_Store._id_labels(sql, params, langs, field_name) -> Labels[str]` backs
   `agent_labels` and `concept_labels`; the facet key of `facets("spatial")`
   and `spatial_labels` is `_lang_sql.spatial_key_sql("ds")`. `spatial_labels`
@@ -155,9 +154,15 @@ constants, `IncompatibleCatalogError`, `IncompatibleIndexError`, `Row` and
   `edition_kind(manifest)` reads the kind its `statcat` section names.
 - `structure_editions(full, catalog_root, *, product_id, batch)` lists the
   structure editions an edition's publish check is given: the other
-  structure products' live and embargoed editions (every structure
-  product's, for a data product), with each `batch` product's batch edition
-  in their place. `publish_check(edition_dir, *, product_id, structures,
+  structure products' live and embargoed editions at sdmxlib's store
+  `SCHEMA_VERSION` (every structure product's, for a data product), with
+  each `batch` product's batch edition in their place. An edition at another
+  schema is left out, since sdmxlib opens no store at another schema.
+- `base_entry(leaf) -> LeafEntry | None`: the live entry a new working copy
+  builds on, at sdmxlib's store `SCHEMA_VERSION`, else at the newest schema
+  in `sdmxlib.storage.schema.UPGRADABLE_FROM` (GH-180, sharded catalog spec
+  §9.2 step 2); the seal's fast-forward check (`_live_head`) takes the same
+  base. `publish_check(edition_dir, *, product_id, structures,
   partials=(), fingerprints=True)` runs `check_edition(at="publish",
   structures=..., extensions={"statcat": check_catalog}, fingerprints=...)`,
   passing `None` for an empty list, adds a `partials` finding for each of *partials* when *structures*
@@ -354,8 +359,8 @@ Imports only sdmxlib, so `inventory.py` can import it.
 
 ### `lance.py`
 
-- `LanceIndex(path, *, edition_id=None)` routes by language over one `_LanguageIndex` table per primary or unpaired tag: `add`, `add_bulk(rows, *, pairs, ...)`, `drop_carried`, `bm25_search`, `bm25_search_rows`, `search`, `search_rows`, `build_fts_index`, `build_index`, `carried_vectors`, `describe`, `languages`, `table_for`, `table_for_key`, `count_rows`, `orphan_tables`, `discard_orphans`, `check_searchable`, `unreadable_version` (static), and the properties `version`, `language_pairs` and `annotations`. *edition_id* names the edition whose tables a rebuild writes; `None` opens a sealed edition's index for reading only. Every search method takes one required `lang`; `bm25_search` and `search` return `(id, score, lang)` triples.
-- Format 4 (`_MANIFEST_VERSION = 4`, `_READABLE_VERSIONS = {3, 4}`): `index.json` records `language_pairs` (`{alternate: primary}`, normalised tags, `{}` when none) and keys `languages` by `tag_alias` of primary or unpaired tags. `_by_language(rows, pairs)` returns `alias -> (tag, rows)`, grouping an alternate's rows with its primary's; `_table_name` takes the tag and aliases it once. `_for(lang)` calls `check_searchable()`, normalises the tag (`InvalidTagError` for a malformed one), maps an alternate to its primary through `language_pairs`, and returns that table or `None`. `add()` routes through the stored pairs. `table_for_key(key)` takes an `index.json` key, for `bundle._check_language`. The table column `text` is `document` (`_DOCUMENT_COLUMN`), and concept rows carry `concept_name` and `concept_description`; a row's `lang` is its own tag.
+- `LanceIndex(path, *, edition_id=None)` routes by language over one `_LanguageIndex` table per primary or unpaired tag: `add`, `add_bulk(rows, *, pairs, ...)`, `drop_carried`, `bm25_search`, `bm25_search_rows`, `search`, `search_rows`, `build_fts_index`, `build_index`, `carried_vectors`, `describe`, `languages`, `table_for`, `table_for_key`, `count_rows`, `orphan_tables`, `discard_orphans`, `unreadable_version` (static), and the properties `version`, `language_pairs` and `annotations`. *edition_id* names the edition whose tables a rebuild writes; `None` opens a sealed edition's index for reading only. Every search method takes one required `lang`; `bm25_search` and `search` return `(id, score, lang)` triples.
+- Format 4 (`_MANIFEST_VERSION = 4`, `_READABLE_VERSIONS = {4}`): `index.json` records `language_pairs` (`{alternate: primary}`, normalised tags, `{}` when none) and keys `languages` by `tag_alias` of primary or unpaired tags. `_by_language(rows, pairs)` returns `alias -> (tag, rows)`, grouping an alternate's rows with its primary's; `_table_name` takes the tag and aliases it once. `_for(lang)` normalises the tag (`InvalidTagError` for a malformed one), maps an alternate to its primary through `language_pairs`, and returns that table or `None`. `add()` routes through the stored pairs. `table_for_key(key)` takes an `index.json` key, for `bundle._check_language`. The table column `text` is `document` (`_DOCUMENT_COLUMN`), and concept rows carry `concept_name` and `concept_description`; a row's `lang` is its own tag.
 - `bm25_search_rows` and `search_rows` ask LanceDB for `limit × (1 + n)` rows, `n` the alternates of the table's primary, deduplicate on the entity without its tag (code `(id, dimension_id, code_urn or code_id)`, concept `concept_urn`, reference metadata `id`), keeping the best-ranked row, then cut to `limit`.
 - `text_sha256(model, prefix, text)`: the SHA-256 of the JSON array `[model, prefix, text]`, with *text* the row's `document`, recorded in each embedded row's `text_sha256` column.
 - `LanguageLayout`, `IndexAnnotations`, `SearchRow`, `Bm25HitRow`, `VectorHitRow` (TypedDicts), `make_schema(*, embedding_dim)`.
@@ -405,16 +410,21 @@ Imports only sdmxlib, so `inventory.py` can import it.
 - A product has one unsealed edition. `WorkingCopy._start` settles the
   journal, refuses a product recorded with another lifecycle
   (`InventoryRuleError`, `rule="lifecycle"`) or another kind
-  (`rule="kind"`), takes the live edition at
-  sdmxlib's store `SCHEMA_VERSION` as its base, and calls
-  `LocalRegistry.build(previous=)` or, with `resume=True`,
+  (`rule="kind"`), takes `base_entry` as its base, and calls
+  `LocalRegistry.build(previous=, upgrade=)`, with `upgrade=True` for a base
+  at an earlier schema, which upgrades the copied `metadata.duckdb` and
+  leaves the sealed edition as it is; or, with `resume=True`,
+  `_upgrade_unsealed` (`sdmxlib.storage.upgrade_schema` on the unsealed
+  store in place, for one statcatlib 0.22 left at 2.52) and then
   `LocalRegistry.build(resume=)`. An existing unsealed edition raises
   `WorkingCopyExistsError` without `resume`, and `resume` with none raises
   `FileNotFoundError`. A new edition whose store fails to open is discarded.
   It then writes `statcat._meta.product_kind`: a new edition takes the
   leaf's kind, the caller's, or `"data"`, and drops the `partial_of`,
   `fill_in_progress`, `index_options` and `index_built_from` keys carried
-  from the previous edition; a resumed one
+  from the previous edition, keeping `index_options` when the base is at an
+  earlier schema, so the seal rebuilds the index with the base's options;
+  a resumed one
   keeps the stored kind and refuses another (`rule="kind"`), after closing
   the registry.
 - `WorkingCopy.seal` runs these steps: settle the journal; run each check
@@ -454,11 +464,9 @@ Imports only sdmxlib, so `inventory.py` can import it.
   also logs the WARNING, for an `InventoryRuleError` or an
   `EditionCheckError`).
 - Seal step 3 (`_search`) keeps the index when `_meta.index_built_from`
-  equals `_tables_fingerprint`, `search/index.json` exists and
-  `LanceIndex.version == lance._MANIFEST_VERSION`: the index was built, in
-  this process or another, from the rows the edition seals, at the version
-  this build writes. A carried or resumed version 3 index is therefore
-  rebuilt. Otherwise it
+  equals `_tables_fingerprint` and `search/index.json` exists: the index
+  was built, in this process or another, from the rows the edition seals.
+  Otherwise it
   rebuilds with the last `WorkingCopy.build_index` call on that object
   (its encoder and progress callback), or with the options
   `_meta.index_options` records and the working copy's encoder, or with the
@@ -561,7 +569,7 @@ Imports only sdmxlib, so `inventory.py` can import it.
 - Entity terminals raise `ValueError` while `select()` or `scalars()` is active. `select()` accepts `_SELECTABLE_COLUMNS` plus the MAP columns `title` and `description`, which need `lang`.
 - SQL values are parameterized; clause structure is built from lists of strings.
 - Search uses one LanceDB table per primary or unpaired tag, each with its own Snowball stemmer and stopwords; an alternate tag's rows sit in its primary's table with their own `lang`. Languages without a stemmer are indexed unstemmed. Queries carry no `lang` filter. A search row exists for each tag its text holds, `zxx` excluded, and its document holds that tag's text only. In hybrid search an entity keeps the row of the ranking that placed it higher, BM25 on a tie, and `Hit.lang` is that row's tag.
-- A version 3 index opens for `describe`, `languages`, `count_rows`, `index_layout`, `orphan_tables`, `carried_vectors`, `table_for_key` and checks; `table_for` and the four search methods raise `IncompatibleCatalogError` through `check_searchable()`. `add_bulk` with no rows over a carried version 3 index drops the carried tables before it writes the manifest.
+- A version 3 index, written by statcatlib 0.20 or earlier, is refused like any other version outside `_READABLE_VERSIONS`. Every edition holding one is at sdmxlib store schema 2.52, which sdmxlib 0.96 does not open.
 - Tables are named `search_<lang>__<edition_id without hyphens>`, with `<lang>` as `sdmxlib.tag_alias` spells it, and `index.json` records the `edition_id` that wrote them. `index.json` is the commit point of a rebuild: `add_bulk` drops orphaned tables, writes the edition's tables, then replaces the manifest atomically with `Path.replace`. `drop_carried` then drops every table another edition wrote and rewrites the manifest when it named one. `_MANIFEST_VERSION` is 4, and `_write_manifest` sets `LanceIndex.version` to it; bump it only when an existing field changes meaning or shape.
 - Nothing on the view or search path writes to an edition. The FTS index is reused as found. A changed annotation fingerprint makes `_over` warn; the view still opens and nothing rebuilds automatically (GH-3).
 - `lance.py` imports `lancedb` only under `TYPE_CHECKING` and inside the methods that use it, so core statcatlib has no hard dependency on `lancedb` (the `statcatlib[search]` extra).
@@ -573,7 +581,9 @@ Imports only sdmxlib, so `inventory.py` can import it.
   catalog's `sdmxlib.EditionEngine`.
 - `Product.working_copy` creates the edition directory through
   `LocalRegistry.build`, which copies the base edition's `metadata.duckdb`
-  and carries its `search/`; on a product's first edition `create_schema`
+  (upgrading the copy from an earlier store schema) and carries its
+  `search/`; resuming a working copy at an earlier schema upgrades its
+  `metadata.duckdb` in place; on a product's first edition `create_schema`
   creates the `statcat` schema and tables.
 - `put`, `put_concept` and `add_lineage` upsert rows in `statcat` tables. `add_language_alternates` inserts rows into `statcat.language_alternate` and keeps a pair already recorded. `bulk_load()` raises `wal_autocheckpoint` to 1GB; on exit of the outermost block it resets it to 16MB and runs `CHECKPOINT`. `transaction()` commits on clean exit and rolls back on exception.
 - `build_index()` writes LanceDB tables, `search/index.json` and, when a model is known, `search/embeddings.json`; it calls the embedding model in batches (256 by default, `STATCAT_EMBED_BATCH_SIZE` overrides) for the texts whose `text_sha256` has no stored vector, and logs the reused and encoded counts at INFO.
@@ -626,7 +636,10 @@ Imports only sdmxlib, so `inventory.py` can import it.
   publish check (and which checks skip the fingerprint recompute), batch
   and journal repair: `tests/test_structure_products.py`. Partials in data products
   (`fill_dataflows`, `_meta.partial_of`, the pre-check, the publish check,
-  resume, batch and repair): `tests/test_partials.py`. Views:
+  resume, batch and repair): `tests/test_partials.py`. A product sealed at
+  store schema 2.52 re-sealed and resumed, over the checked-in catalog
+  statcatlib 0.22 sealed (`tests/fixtures/v252_catalog.tar.xz`, built by
+  `tools/make_v252_fixture.py`): `tests/test_reseal_252.py`. Views:
   `tests/test_edition_view.py`. Embedding reuse:
   `tests/test_embedding_reuse.py`.
 - Label lookup: `tests/test_labels.py` (the types and errors),
@@ -634,7 +647,5 @@ Imports only sdmxlib, so `inventory.py` can import it.
   `tests/test_spatial_key.py` (the SQL key against `spatial_key` over a
   corpus, and the pinned hash) and `tests/test_language_tags.py` (every
   `lang` parameter refuses a malformed tag; no string default; `tag_alias`;
-  msgspec JSON order). Search format 4: `tests/test_search_tags.py`,
-  `tests/test_language_alternates.py`, and `tests/test_index_v3.py` over
-  the checked-in version 3 fixture `tests/fixtures/v3_catalog.tar.xz`
-  (built by `tools/make_v3_fixture.py`).
+  msgspec JSON order). Search format 4: `tests/test_search_tags.py` and
+  `tests/test_language_alternates.py`.

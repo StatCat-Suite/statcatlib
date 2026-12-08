@@ -10,17 +10,20 @@ from __future__ import annotations
 import json
 import logging
 from datetime import timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import msgspec
 import pytest
 from pytest_httpx import HTTPXMock
-from sdmxlib.inventory import CATALOG_NAME, PartialRecord, decode_catalog, encode, root_path
+from sdmxlib.inventory import CATALOG_NAME, LiveInventory, PartialRecord, decode_catalog, encode, root_path
 
 from statcatlib.jobs import _EVENT_ATTRIBUTE
 from statcatlib.release import ReleaseJob, ReleaseReport
 from statcatlib.store.blob import BlobStoreError
 from tests._release import ReleaseCatalog, artefact
+
+if TYPE_CHECKING:
+    from sdmxlib.edition import Lifecycle
 
 pytestmark = pytest.mark.unit
 
@@ -347,6 +350,40 @@ class TestForks:
         assert report.folded == (f"p/{b2}",)
         assert report.refused == ()
         assert cat.record()["refused"] == []
+
+
+class TestAStoreSchemaChange:
+    """An edition at this store schema built on the live 2.52 edition, as a re-seal makes it (GH-180, spec §9.2)."""
+
+    def _old(self, cat: ReleaseCatalog, *, lifecycle: Lifecycle = "revisable") -> str:
+        """A live edition of ``p`` at 2.52, as statcatlib 0.22 published it."""
+        old = cat.upload("p", lifecycle=lifecycle, schema_version="2.52", release_at=cat.now)
+        assert cat.run().released == (f"p/{old}",)
+        return old
+
+    def test_it_is_folded_and_released_and_the_2_52_edition_stays_live(self, cat: ReleaseCatalog) -> None:
+        old = self._old(cat)
+        new = cat.upload("p", previous=old, release_at=cat.now)
+
+        report = cat.run()
+
+        assert (report.folded, report.released, report.refused) == ((f"p/{new}",), (f"p/{new}",), ())
+        assert cat.states("p") == {old: "live", new: "live"}
+        read = cat.storage("tests").read
+        assert LiveInventory(read).refresh().head("p").edition_id == new
+        assert LiveInventory(read, schema_version="2.52").refresh().head("p").edition_id == old
+
+    def test_a_final_products_edition_is_compared_with_the_2_52_edition(self, cat: ReleaseCatalog) -> None:
+        old = self._old(cat, lifecycle="final")
+        changed = cat.upload("p", previous=old, lifecycle="final", content="changed")
+        assert _rules(cat.run()) == {f"p/{changed}": "final"}
+        cat.delete(f"pending/p/{changed}.json")
+        equal = cat.upload("p", previous=old, lifecycle="final")
+
+        report = cat.run()
+
+        assert (report.folded, report.refused) == ((f"p/{equal}",), ())
+        assert cat.states("p") == {old: "live", equal: "embargoed"}
 
 
 class TestSupersedePending:

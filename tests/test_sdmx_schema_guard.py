@@ -108,3 +108,41 @@ class TestCurrentSchema:
     def test_a_sealed_edition_answers_structural_queries(self, catalog: sc.Catalog) -> None:
         result = catalog.product("p").view().query(sc.StatisticalDataset).filter(q.has_code("FREQ", "A")).execute()
         assert result.total == 1
+
+
+class TestAnEditionSealedAt252:
+    """A product whose editions were sealed at store schema 2.52, by sdmxlib 0.95 or earlier.
+
+    The Inventory records each edition with its schema, and a reader sees only
+    the editions at its own, so at 2.54 the product has no live edition while
+    a 2.52 reader still reads the old one. The edition's store itself is
+    refused with `sdmxlib.StoreSchemaError`. A working copy builds on the
+    2.52 edition and upgrades its copy; `tests/test_reseal_252.py` covers
+    that over a catalog statcatlib 0.22 sealed.
+    """
+
+    _OLD = "2.52"
+
+    @pytest.fixture
+    def old_edition(self, tmp_path: Path) -> Path:
+        """The directory of product ``p``'s one edition, sealed at store schema 2.52."""
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr("sdmxlib.storage.schema.SCHEMA_VERSION", self._OLD)
+            patch.setattr("sdmxlib.local.registry.SCHEMA_VERSION", self._OLD)
+            with sc.Catalog.create(tmp_path / "cat") as cat:
+                wc = cat.product("p").working_copy()
+                sc.ingest_sdmx(wc, _registry())
+                edition = wc.seal()
+        return tmp_path / "cat" / "products" / "p" / edition.edition_id
+
+    def test_the_store_schema_moved_from_2_52(self) -> None:
+        assert SCHEMA_VERSION != self._OLD
+
+    def test_the_edition_store_raises_sdmxlibs_error(self, old_edition: Path) -> None:
+        with pytest.raises(sl.StoreSchemaError, match=rf"store schema {self._OLD}.*schema {SCHEMA_VERSION}"):
+            sl.LocalRegistry.edition(old_edition)
+
+    def test_the_product_has_no_live_edition(self, tmp_path: Path, old_edition: Path) -> None:
+        del old_edition
+        with sc.Catalog.open(tmp_path / "cat") as cat, pytest.raises(sc.NoLiveEditionError):
+            cat.product("p").view()

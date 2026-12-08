@@ -373,7 +373,10 @@ re-exported from `statcatlib`. `statcat release` runs it.
   extensions={"statcat": ...})`), the fold's structure editions together until a
   pass refuses none, and keeps each answer by edition and homes given.
   `_refuse_forks` refuses passing registrations of one product, `previous` and
-  schema (`pending-fork`). `_record_stable` records per product in id order
+  schema (`pending-fork`). An edition at sdmxlib's store schema built on the
+  product's live edition at an earlier one passes `chain`, forms its own fork
+  group, is compared with that edition when `final`, and its release
+  supersedes nothing (GH-180, sharded catalog spec §9.2). `_record_stable` records per product in id order
   (`_record`: `fold_lifecycle` on the evolving leaf, sdmxlib's `record(embargo=True)`
   with `recorded_routing(routing_fields(manifest))`, `supersede_pending` for each
   embargoed entry with its `previous` and schema), runs `drop_until_stable`, refuses
@@ -413,7 +416,8 @@ re-exported from `statcatlib`. `statcat release` runs it.
   read propagates.
 - `structure_entries(full, *, product_id, batch) -> list[StructureEntry]`:
   `working_copy.structure_editions`'s choice as `StructureEntry(product_id,
-  edition_id, manifest_sha256)` values.
+  edition_id, manifest_sha256)` values, at sdmxlib's store `SCHEMA_VERSION`
+  only.
 - Events go through `jobs._emit` on the `statcatlib.release` logger: `event`,
   `severity`, `at` (the step's storage time), `catalog`, and `product`, `edition`,
   `rule`, `reason`, `detail` where they apply.
@@ -536,7 +540,9 @@ read.
   check_catalog})`, with `structures=` from `_structures_for`: every recorded
   edition of every structure product for a data edition, the other
   structure products' live and embargoed editions for a structure edition,
-  `None` when empty. Last it lists the stale data editions
+  either at sdmxlib's store `SCHEMA_VERSION` only, `None` when empty. An
+  entry at another store schema gets the SHA-256 and routing checks and no
+  `check_edition`, which refuses its store (GH-180). Last it lists the stale data editions
   (`cross_product.stale_editions`, re-exported here as `StaleEdition`).
   `VerifyReport` has `root`, `seq` (`None` before the first version),
   `editions`, `findings` (`VerifyFinding(file, detail)`, the file a path
@@ -631,8 +637,7 @@ creates no macro, so it runs on a read-only connection.
 ### `_errors.py`
 
 - `IncompatibleCatalogError(RuntimeError)`: a catalog or edition in a layout
-  or at a version this build does not read, or a search over a version 3
-  index. A leaf module importing nothing from statcatlib, so
+  or at a version this build does not read. A leaf module importing nothing from statcatlib, so
   `store/lance.py` can raise it; `statcatlib` and `store.store` re-export
   it.
 

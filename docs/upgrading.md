@@ -5,6 +5,118 @@ statcatlib is pre-1.0, so a minor version may break; the
 [CHANGELOG](https://github.com/StatCat-Suite/statcatlib/blob/main/CHANGELOG.md)
 lists every change.
 
+## Next release: sdmxlib 0.96.1, every edition sealed again from its 2.52 edition, and search index format 3 refused
+
+statcatlib requires `sdmxlib>=0.96.1,<0.97`. sdmxlib 0.96 moves the store
+schema from 2.52 to 2.54, so every edition is sealed again with this release.
+sdmxlib 0.96.1 upgrades a copy of a 2.52 store in place, so sealing again
+needs no sources. This release no longer opens a search index of format 3.
+The `statcat` schema, the `statcat` section format and search index format 4
+do not change.
+
+### Stored data
+
+**An edition sealed at 2.52 is not read.** The Inventory records each
+edition with the store schema it was sealed at, and a reader sees only the
+editions at its own schema. With this release a product whose editions were
+all sealed at 2.52 has no live edition: `Product.view` raises
+`NoLiveEditionError`, and opening such an edition's store directly with
+`sdmxlib.LocalRegistry.edition` raises `sdmxlib.StoreSchemaError`. A reader on
+statcatlib 0.22 keeps reading the 2.52 edition, which stays live beside the
+new one.
+
+**Seal each product again from its 2.52 edition.** A working copy of a
+product with no live edition at 2.54 starts from its live edition at 2.52: it
+copies the edition's `metadata.duckdb` and upgrades the copy
+(`LocalRegistry.build(previous=..., upgrade=True)`), keeping every row. The
+2.52 edition stays as it was sealed. The seal records a live 2.54 edition
+whose `previous` is the 2.52 one, beside it. For each product, open a working
+copy with the product's lifecycle (`CatalogAdmin.lifecycle`) and its
+embedding model (`model` below, `None` for a BM25-only catalog), and seal
+them together. `Catalog.products()` lists only products live at 2.54, so take
+the list from `CatalogAdmin`:
+
+```python
+import statcatlib as sc
+
+admin = sc.CatalogAdmin.open(path)
+with sc.Catalog.create(path, exist_ok=True) as cat:
+    working_copies = [
+        cat.product(product_id).working_copy(lifecycle=admin.lifecycle(product_id), embedding_model=model)
+        for product_id in admin.products()
+    ]
+    outcomes = cat.seal(working_copies)
+```
+
+The working copy keeps the 2.52 edition's `index_options`, so the seal
+rebuilds the search index with the options the product was indexed with.
+Given the model those options name, it reuses every stored vector and
+encodes nothing; without a model the index keeps its rows and drops its
+vectors. On a server, upload each new edition with `statcat upload`, and the
+release job folds and releases it. When the catalog's embargo is on, release
+it (`CatalogAdmin.release`). A product whose newest 2.52 edition is
+embargoed waits: the new edition is built on the live one, and the release
+refuses it once the embargoed edition has superseded that. Release or cancel
+the embargoed edition first.
+
+A working copy statcatlib 0.22 left unsealed resumes with
+`working_copy(resume=True)`: its store is upgraded in place, since no sealed
+edition holds it, and it seals at 2.54 on the 2.52 edition it was started
+from.
+
+**Seal structure products before the products whose references they hold.**
+A structure edition's references, and a data edition's partials, are checked
+against the other structure products' editions at 2.54 only, since sdmxlib
+opens no 2.52 store. `Catalog.seal` seals a batch's structure products
+before its data products and checks them together; sealed one at a time, seal
+each structure product before the products that refer to it. On a server, the
+release job's fold checks the structure editions of one run together, so
+upload them all before that run.
+
+**Upgrade order.**
+
+1. Upgrade the release job and every producer that runs `statcat upload`.
+   This release's job folds a 2.54 edition and refuses a 2.52 structure
+   edition, whose store its reference check cannot open; statcatlib 0.22's job
+   refuses a 2.54 structure edition for the same reason.
+2. Seal every product again, structure products first, and release the new
+   editions. Each product then has a live edition at 2.52 and one at 2.54.
+3. Upgrade the readers (`EmbargoReader` services and the pods). A reader
+   upgraded before its product is sealed again finds no live edition.
+   `statcat verify-catalog` on this release checks a 2.52 entry by its
+   manifest's SHA-256 and routing fields only.
+
+The 2.52 entries stay live for statcatlib 0.22 readers until they are
+superseded (sharded catalog spec §9.2 step 5), and the release job retires
+only superseded and withdrawn entries. statcatlib has no operation that
+supersedes them yet.
+
+**Format 3 search indexes are refused.** statcatlib 0.21 and 0.22 opened a
+format 3 index, written by statcatlib 0.20 or earlier, for everything but
+search. Every edition holding one is at store schema 2.52, so this release
+refuses a format 3 index with `IncompatibleCatalogError`, as it refuses any
+version it does not read. The seal writes format 4.
+
+### Code beside statcatlib
+
+statcatlib calls none of the functions sdmxlib 0.96 changed. Code that calls
+sdmxlib beside statcatlib meets these changes, which sdmxlib's
+[upgrading page](https://statcat-suite.github.io/sdmxlib/upgrading/) lists in
+full:
+
+- A code, value or component with no name in the requested language is
+  labelled in the first language its name holds, and by its id only when it
+  has no name ([GH-499](https://github.com/StatCat-Suite/sdmxlib/issues/499)).
+- `sl.q.key_value` also returns the values of a metadata constraint's target
+  regions. `.filter(sl.q.key_value.region.is_included.is_not_null())` keeps
+  the cube regions' values only.
+- `parse(..., registry=)` records an artefact a store cannot hold, an
+  `AttachmentConstraint`, as refused and stores the rest, where it raised
+  `TypeError`.
+- `MetadataConstraint`, `ReportingTaxonomy` and `ReportingTaxonomyMap` are
+  read and stored ([GH-23](https://github.com/StatCat-Suite/sdmxlib/issues/23),
+  [GH-24](https://github.com/StatCat-Suite/sdmxlib/issues/24)).
+
 ## 0.21.0: labels carry their language, and search index format 4
 
 This release requires a `lang` on every label, filter and search call, returns

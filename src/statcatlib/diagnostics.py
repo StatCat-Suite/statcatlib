@@ -44,6 +44,7 @@ from sdmxlib.inventory import (
     validate_leaf,
     verify_entry,
 )
+from sdmxlib.storage.schema import SCHEMA_VERSION
 
 from statcatlib.bundle import STATCAT_SECTION, check_catalog
 from statcatlib.catalog import _refuse_legacy_layout
@@ -265,6 +266,8 @@ def _structures_for(full: FullInventory, root: Path, product_id: str) -> list[Pa
     so a superseded data edition verifies against the superseded structure
     edition it was cut from. For a structure product, the other structure
     products' live and embargoed editions, where its references resolve.
+    Either way only editions at this sdmxlib's store schema, the ones sdmxlib
+    opens.
     """
     structure = full.leaf(product_id).kind == "structure"
     found: list[Path] = []
@@ -278,7 +281,7 @@ def _structures_for(full: FullInventory, root: Path, product_id: str) -> list[Pa
             found += [
                 root / "products" / other / e.edition_id
                 for e in leaf.editions
-                if not structure or e.state in {"live", "embargoed"}
+                if e.schema_version == SCHEMA_VERSION and (not structure or e.state in {"live", "embargoed"})
             ]
     return found
 
@@ -299,7 +302,12 @@ def _routing_findings(leaf_file: str, entry: LeafEntry, edition_dir: Path) -> li
 def _verify_edition(
     root: Path, product_id: str, leaf_file: str, entry: LeafEntry, structures: list[Path]
 ) -> list[VerifyFinding]:
-    """Check one edition: its manifest's SHA-256, its entry's fields, then `check_edition` with *structures*."""
+    """Check one edition: its manifest's SHA-256, its entry's fields, then `check_edition` with *structures*.
+
+    An edition at another store schema than this sdmxlib's, one the product
+    keeps live for older readers during a schema change (GH-180), gets the
+    first two checks only: sdmxlib's `check_edition` refuses its store.
+    """
     edition_rel = f"products/{product_id}/{entry.edition_id}"
     edition_dir = root / edition_rel
     manifest_rel = f"{edition_rel}/{MANIFEST_NAME}"
@@ -312,6 +320,8 @@ def _verify_edition(
         found.append(VerifyFinding(file=manifest_rel, detail=detail))
     else:
         found += _routing_findings(leaf_file, entry, edition_dir)
+    if entry.schema_version != SCHEMA_VERSION:
+        return found
     report = check_edition(
         edition_dir, at="publish", structures=structures or None, extensions={STATCAT_SECTION: check_catalog}
     )
@@ -332,7 +342,9 @@ def verify_catalog(path: str | Path) -> VerifyReport:
     ``check_edition(at="publish", extensions={"statcat": check_catalog})``,
     which checks the size and digests of every file the manifest lists,
     ``data/`` files included, the lake, the bindings and the ``statcat``
-    section. It gives the check the catalog's structure editions: for a data
+    section; an entry at another store schema than this sdmxlib's gets the
+    first two checks alone, since sdmxlib opens no store at another schema
+    (GH-180). It gives the check the catalog's structure editions: for a data
     edition every recorded structure edition, so each partial is checked
     against the edition it was cut from; for a structure edition the other
     structure products' live and embargoed editions, where its references

@@ -231,8 +231,4 @@ because a sealed edition does not change.
 
 The format of the index directory is specified in the
 [Catalog Format](catalog-format.md#4-the-search-index). This release writes
-format 4. It opens a format 3 index, written by statcatlib 0.20 or earlier, for
-labels, facets and queries, and every search over it raises
-`IncompatibleCatalogError` until the product is re-indexed: open a working
-copy, call `build_index()` and seal
-([Upgrading](upgrading.md#stored-data)).
+and reads format 4.

@@ -186,7 +186,7 @@ beside the catalog's description ([the format](../catalog-format.md#12-the-inven
 ```json
 {"refused": [
    {"product_id": "14100287", "edition_id": "01a18e76-…", "step": "release", "rule": null,
-    "reason": "14100287: 01a18e76-… is built on 01a17f00-…, but the live edition at schema 2.52 is 01a18e63-…. Discard it, then build from 01a18e63-….",
+    "reason": "14100287: 01a18e76-… is built on 01a17f00-…, but the live edition at schema 2.54 is 01a18e63-…. Discard it, then build from 01a18e63-….",
     "since": "2026-11-12T13:30:05.120Z"}
  ], "omitted": 0, "epoch_started_at": null, "restore_epoch": 0}
 ```

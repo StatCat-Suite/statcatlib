@@ -329,7 +329,7 @@ Each edition's `metadata.duckdb` holds two schema owners:
   `quality_annotation`, `provenance`, `variable`, `feature_type`, `author`,
   `dimension_name`, `catalog_theme_taxonomy`, `lineage`, `language_alternate`,
   `_meta`
-- **`sdmx` schema** — SDMX structural tables owned by sdmxlib (schema 2.52).
+- **`sdmx` schema** — SDMX structural tables owned by sdmxlib (schema 2.54).
   Catalogue spine (`artefact`, `localized_text`, `annotation`,
   `annotation_text`, `artefact_ref`, `fetch_scope`); item tables (`code`,
   `concept`, `category`, `agency`, `organisation_contact`, `data_provider`,
@@ -357,7 +357,11 @@ Each edition's `metadata.duckdb` holds two schema owners:
   `sdmxlib.StoreSchemaError`: `LocalRegistry.edition` on `Product.view`'s
   path, and `LocalRegistry.build` on `Product.working_copy`'s. statcatlib
   runs no `sdmx` guard of its own. An sdmxlib that bumps its store schema
-  therefore means rebuilding every catalog.
+  therefore means sealing every product again. A working copy of a product
+  with no live edition at this schema builds on its live edition at a schema
+  in `sdmxlib.storage.schema.UPGRADABLE_FROM` (`working_copy.base_entry`,
+  GH-180): `LocalRegistry.build(upgrade=True)` upgrades the copied store, and
+  the old edition stays live for older readers (sharded catalog spec §9.2).
 
   The `statcat` schema has its own guard (`_refuse_statcat_schema_mismatch`,
   GH-39), which `_Store._over` runs, so `Product.view` and
@@ -696,15 +700,11 @@ and populated for BM25-only indexes, which write no `embeddings.json` at all.
 `text` to `document` and added `concept_name` and `concept_description`, so
 `ConceptHit` reads its fields from columns. Bump the version only when an
 existing field changes meaning or shape; a new field does not bump it.
-`lance._READABLE_VERSIONS` is `{3, 4}`: `_Store._over` refuses every other
+`lance._READABLE_VERSIONS` is `{4}`: `_Store._over` refuses every other
 version, and a manifest with none, with `IncompatibleCatalogError`
-(`_refuse_unreadable_index`, GH-40). A version 3 index opens for labels,
-facets, queries, `describe`, `carried_vectors` and checks;
-`LanceIndex.check_searchable()` raises `IncompatibleCatalogError` on every
-search over it, called from `_for` and from `_Store._search_index()` before
-any early return. The seal keeps an index only when its fingerprint matches
-and `LanceIndex.version == _MANIFEST_VERSION`, so a carried or resumed
-version 3 index is rebuilt. `IncompatibleCatalogError` lives in the leaf
+(`_refuse_unreadable_index`, GH-40). A version 3 index, written by statcatlib
+0.20 or earlier, sits only in editions at store schema 2.52, which sdmxlib
+0.96 does not open. `IncompatibleCatalogError` lives in the leaf
 module `statcatlib/_errors.py` so `lance.py` can raise it; `statcatlib` and
 `store.store` re-export it. Version 2 and older exist only in layouts
 statcatlib 0.12 refuses, and a higher version needs a newer statcatlib. That
@@ -871,7 +871,7 @@ stating it.
 - **HTTP**: `httpx`
 - **SDMX dependency**: `sdmxlib` (ingest, store, query, editions and the Inventory; the domain model takes only `InternationalString`).
   Every suite library is pre-1.0, so a minor bump may break: `pyproject.toml`
-  caps each suite dependency below its next minor (`sdmxlib>=0.95,<0.96`),
+  caps each suite dependency below its next minor (`sdmxlib>=0.96.1,<0.97`),
   and the PR that adopts a new minor raises the cap (GH-67).
 - **Testing**: `pytest`
 - the `ruff.toml` file will NEVER be changed to fix a linting error. If a fix can't be made ask the user to change it.

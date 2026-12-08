@@ -2,11 +2,9 @@
 
 `_MANIFEST_VERSION` is bumped only when an existing field of ``index.json``
 changes meaning, so an index at another version would be served wrongly.
-This build writes version 4 and opens versions 3 and 4
-(``docs/design/label-lookup.md``, LL-D15): a sealed edition's view refuses
-any other version, and so does a working copy that carries such an index
-from the edition it is built on. ``tests/test_index_v3.py`` covers version 3
-with a catalog sealed by statcatlib 0.20.
+This build writes and opens version 4 only: a sealed edition's view refuses
+any other version, version 3 from statcatlib 0.20 included, and so does a
+working copy that carries such an index from the edition it is built on.
 
 Another version is simulated by rewriting ``search/index.json`` in the sealed
 edition, which is the only thing the guard reads. The view's manifest check
@@ -77,13 +75,14 @@ class TestReadable:
 class TestGuard:
     def test_a_newer_version_is_refused(self, catalog: sc.Catalog, search_dir: Path) -> None:
         _set_index_version(search_dir, _NEWER)
-        expected = rf"index.json records version {_NEWER}, written by statcatlib .*reads index versions 3 and 4"
+        expected = rf"index.json records version {_NEWER}, written by statcatlib .*reads index version 4"
         with pytest.raises(IncompatibleCatalogError, match=expected):
             catalog.product("synthetic").view()
 
-    def test_version_2_is_refused(self, catalog: sc.Catalog, search_dir: Path) -> None:
-        _set_index_version(search_dir, 2)
-        with pytest.raises(IncompatibleCatalogError, match=r"index\.json records version 2,"):
+    @pytest.mark.parametrize("version", [2, 3])
+    def test_an_older_version_is_refused(self, catalog: sc.Catalog, search_dir: Path, version: int) -> None:
+        _set_index_version(search_dir, version)
+        with pytest.raises(IncompatibleCatalogError, match=rf"index\.json records version {version},"):
             catalog.product("synthetic").view()
 
     @pytest.mark.parametrize(

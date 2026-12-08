@@ -21,7 +21,7 @@ import sdmxlib as sl
 from obstore.store import MemoryStore
 from sdmxlib.edition import MANIFEST_NAME, decode_manifest, read_manifest
 from sdmxlib.inventory import CATALOG_NAME, encode, record, sha256_hex
-from sdmxlib.inventory.conformance import SCHEMA_VERSION
+from sdmxlib.storage.schema import SCHEMA_VERSION
 
 import statcatlib as sc
 from statcatlib import catalog as catalog_module

@@ -38,6 +38,7 @@ from sdmxlib.inventory import (
     root_path,
     sha256_hex,
 )
+from sdmxlib.storage.schema import SCHEMA_VERSION
 
 import statcatlib as sc
 from statcatlib.admin import CatalogAdmin
@@ -48,7 +49,7 @@ from statcatlib.store.blob import BlobInventoryStorage, BlobLocation, _ObjectOps
 from statcatlib.store.inventory import InventoryWriter
 from statcatlib.testing import corpus_product_id
 from tests._gc import RecordingOps
-from tests.conftest import sealed_data_edition, sealed_referring_edition
+from tests.conftest import sealed_data_edition, sealed_referring_edition, unpack_v252
 from tests.stores import _stores
 
 if TYPE_CHECKING:
@@ -501,3 +502,43 @@ class TestARestore:
         catalog = decode_catalog(raw)
         ops.put(CATALOG_NAME, encode(msgspec.structs.replace(catalog, restore_epoch=catalog.restore_epoch + 1)))
         InventoryWriter(storage).try_commit(base, {}, kind="restore", reason="tests: restore")
+
+
+class TestAResealOfA252Edition:
+    """A product statcatlib 0.22 published at store schema 2.52, re-sealed here without its sources (GH-180)."""
+
+    def test_the_job_releases_it_beside_the_2_52_edition_and_a_reader_reads_it(
+        self,
+        catalog: BlobLocation,
+        writer: InventoryWriter,
+        clock: Clock,
+        azurite: _stores.Running,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        root = unpack_v252(tmp_path / "local")
+        [old] = (root / "products" / "sealed").glob("*/manifest.json")
+        with monkeypatch.context() as patch:
+            # statcatlib 0.22 checked and uploaded it; this sdmxlib opens no store at 2.52.
+            patch.setattr("statcatlib.upload._verify", lambda *args: None)
+            _stores.record_uploaded(writer, catalog, old.parent)
+        with sc.Catalog.create(root, exist_ok=True) as cat:
+            edition = cat.product("sealed").working_copy().seal()
+        new = _stores.upload(catalog, root / "products" / "sealed" / edition.edition_id, release_at=clock.now + _MINUTE)
+        key = f"sealed/{new.edition_id}"
+
+        assert _run(catalog, clock).folded == (key,)
+        clock.now += 2 * _MINUTE
+        assert _run(catalog, clock).released == (key,)
+
+        entries = {e.edition_id: (e.schema_version, e.state, e.previous) for e in _full(catalog).entries("sealed")}
+        assert entries == {
+            old.parent.name: ("2.52", "live", None),
+            new.edition_id: (SCHEMA_VERSION, "live", old.parent.name),
+        }
+        flow = sl.Dataflow.urn_for(agency="V3", id="DF_RAIN", version="1.0")
+        with sc.Catalog.open(_stores.reader(catalog, azurite, tmp_path / "cache")) as cat:
+            view = cat.product("sealed").view()
+            assert [d.identifier for d in view.query(sc.OpenDataset).all()] == ["rain"]
+            assert view.registry.obs(flow).frame().height == 2
+            assert view.search("rainfall", lang="en").total >= 1

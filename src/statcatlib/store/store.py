@@ -224,18 +224,16 @@ def _refuse_unreadable_index(search_dir: Path) -> None:
     Args:
         search_dir: The catalog's ``search/`` directory, which may not exist.
 
-    Version 3 opens: only a search over it raises (``docs/design/label-lookup.md``, LL-D15).
-
     Raises:
         IncompatibleCatalogError: ``index.json`` records a version outside
-            ``lance._READABLE_VERSIONS`` (3 and 4), or none.
+            ``lance._READABLE_VERSIONS`` (4), or none.
     """
     found = LanceIndex.unreadable_version(search_dir)
     if found is None:
         return
     msg = (
         f"this catalog's search index cannot be read by this build of statcatlib: {found}; it reads index "
-        "versions 3 and 4. Open the catalog with that statcatlib release or a later one; to re-index, open "
+        "version 4. Open the catalog with that statcatlib release or a later one; to re-index, open "
         "a working copy with a statcatlib that reads it, call build_index(), and seal it."
     )
     raise IncompatibleCatalogError(msg)
@@ -3585,18 +3583,9 @@ class _Store:
     def _search_index(self) -> LanceIndex | None:
         """The search index, or ``None`` without one; every search entry point calls it first.
 
-        Called before any early return, so a search over a version 3 index
-        raises whatever its filters match (``docs/design/label-lookup.md``,
-        LL-D15).
-
-        A version 3 index raises `IncompatibleCatalogError`
-        (`LanceIndex.check_searchable`).
-
         Returns:
             The index, or ``None`` when lancedb or the index is absent.
         """
-        if self._lance is not None:
-            self._lance.check_searchable()
         return self._lance
 
     def _rrf_rank(
