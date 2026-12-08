@@ -116,9 +116,9 @@ class TestAnEditionSealedAt252:
     The Inventory records each edition with its schema, and a reader sees only
     the editions at its own, so at 2.54 the product has no live edition while
     a 2.52 reader still reads the old one. The edition's store itself is
-    refused with `sdmxlib.StoreSchemaError`. Sealing again means ingesting
-    again: a working copy starts empty, and its seal is live at 2.54 beside
-    the 2.52 edition.
+    refused with `sdmxlib.StoreSchemaError`. A working copy builds on the
+    2.52 edition and upgrades its copy; `tests/test_reseal_252.py` covers
+    that over a catalog statcatlib 0.22 sealed.
     """
 
     _OLD = "2.52"
@@ -146,19 +146,3 @@ class TestAnEditionSealedAt252:
         del old_edition
         with sc.Catalog.open(tmp_path / "cat") as cat, pytest.raises(sc.NoLiveEditionError):
             cat.product("p").view()
-
-    def test_ingesting_again_seals_a_live_edition_at_the_current_schema(
-        self, tmp_path: Path, old_edition: Path
-    ) -> None:
-        with sc.Catalog.create(tmp_path / "cat", exist_ok=True) as cat:
-            wc = cat.product("p").working_copy()
-            assert wc.view().query(sc.StatisticalDataset).execute().total == 0
-            sc.ingest_sdmx(wc, _registry())
-            edition = wc.seal()
-        with sc.Catalog.open(tmp_path / "cat") as cat:
-            result = cat.product("p").view().query(sc.StatisticalDataset).filter(q.has_code("FREQ", "A")).execute()
-        assert result.total == 1
-        editions = {
-            (e.edition_id, e.schema_version, e.state) for e in sc.CatalogAdmin.open(tmp_path / "cat").editions("p")
-        }
-        assert editions == {(old_edition.name, self._OLD, "live"), (edition.edition_id, SCHEMA_VERSION, "live")}

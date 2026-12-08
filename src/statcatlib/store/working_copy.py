@@ -64,13 +64,15 @@ import shutil
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Self
 
+import duckdb
 import sdmxlib
 import sdmxlib.edition as _edition
 from attrs import frozen
 from sdmxlib import SdmxUrn
 from sdmxlib.edition import MANIFEST_NAME, Finding, ManifestError, canonical_json, check_edition
 from sdmxlib.inventory import FullInventory, Leaf, PartialRecord, TransitionError, head, record, routing_fields
-from sdmxlib.storage.schema import SCHEMA_VERSION, meta_value
+from sdmxlib.storage import upgrade_schema
+from sdmxlib.storage.schema import SCHEMA_VERSION, UPGRADABLE_FROM, meta_value
 
 from statcatlib.bundle import STATCAT_SECTION, catalog_section, check_catalog, structure_content
 from statcatlib.store import schema as _catalog_schema
@@ -91,10 +93,9 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Generator, Iterable, Mapping, Sequence
     from pathlib import Path
 
-    import duckdb
     from sdmxlib import Dataflow, EditionRegistry, MaintainableArtefact, RestRegistry, WriteSource
     from sdmxlib.edition import JournalEntry, Lifecycle, Manifest
-    from sdmxlib.inventory import Kind, RoutingFields
+    from sdmxlib.inventory import Kind, LeafEntry, RoutingFields
 
     from statcatlib.model.dataset import Dataset
     from statcatlib.model.skos import Concept, ConceptScheme
@@ -218,10 +219,12 @@ def structure_editions(
 ) -> list[Path]:
     """The structure editions an edition of *product_id* is checked with (design decision O4).
 
-    They are the live and embargoed editions of every other structure
-    product in *full*, with each product of *batch* holding its batch
-    edition in place of its recorded ones. For a data product that is every
-    structure product's.
+    They are the live and embargoed editions at this sdmxlib's store
+    schema of every other structure product in *full*, with each product of
+    *batch* holding its batch edition in place of its recorded ones. For a
+    data product that is every structure product's. An edition at another
+    schema is left out: sdmxlib cannot open its store, and a reader at this
+    schema never routes to it.
 
     Args:
         full: The Inventory version, or ``None`` before the first.
@@ -246,7 +249,7 @@ def structure_editions(
         found += [
             catalog_root / "products" / other / entry.edition_id
             for entry in leaf.editions
-            if entry.state in {"live", "embargoed"}
+            if entry.state in ACTIVE and entry.schema_version == SCHEMA_VERSION
         ]
     return found
 
@@ -745,14 +748,22 @@ def _as_kind(value: object) -> Kind | None:
 
 
 def _settle_kind(
-    cursor: duckdb.DuckDBPyConnection, product_id: str, edition_id: str, wanted: Kind | None, *, resume: bool
+    cursor: duckdb.DuckDBPyConnection,
+    product_id: str,
+    edition_id: str,
+    wanted: Kind | None,
+    *,
+    resume: bool,
+    keep_index_options: bool = False,
 ) -> Kind:
     """`WorkingCopy._start`'s fourth step: the working copy's kind, recorded in ``statcat._meta.product_kind``.
 
     A new edition takes *wanted*, or ``data``, and drops the ``partial_of``,
     ``fill_in_progress``, ``index_options`` and ``index_built_from`` keys the
-    copied ``metadata.duckdb`` carries from the previous edition. A resumed
-    one keeps the kind it was started with.
+    copied ``metadata.duckdb`` carries from the previous edition. A new
+    edition built on one at an earlier store schema keeps ``index_options``,
+    so its seal rebuilds the index with the options the previous edition was
+    indexed with (GH-180). A resumed one keeps the kind it was started with.
 
     Args:
         cursor: A cursor on the edition's ``statcat`` schema.
@@ -761,6 +772,7 @@ def _settle_kind(
         wanted: The leaf's kind, or the caller's ``kind``; ``None`` for
             neither.
         resume: Whether the edition is resumed.
+        keep_index_options: Keep ``index_options`` on a new edition.
 
     Returns:
         The kind.
@@ -780,6 +792,8 @@ def _settle_kind(
             )
             raise InventoryRuleError(msg, rule="kind", product=product_id, edition=edition_id)
         resolved = wanted or stored or "data"
+    elif keep_index_options:
+        cursor.execute("DELETE FROM _meta WHERE key IN ('partial_of', 'fill_in_progress', 'index_built_from')")
     else:
         cursor.execute(
             "DELETE FROM _meta WHERE key IN ('partial_of', 'fill_in_progress', 'index_options', 'index_built_from')"
@@ -1047,12 +1061,43 @@ class _Parts:
     kind: Kind
 
 
+def base_entry(leaf: Leaf | None) -> LeafEntry | None:
+    """The live edition a new working copy of the product builds on, or ``None`` to start empty.
+
+    It is the live edition at this sdmxlib's store schema, else the live
+    edition at the newest schema in `sdmxlib.storage.schema.UPGRADABLE_FROM`,
+    whose copied store `LocalRegistry.build` upgrades in place (GH-180).
+    Sharded catalog spec §9.2 step 2: an edition at the new schema is built
+    on the live one at the old schema, which stays live beside it.
+
+    Args:
+        leaf: The product's leaf, or ``None`` for a product the Inventory
+            does not record.
+
+    Returns:
+        The entry, or ``None``.
+    """
+    live = head(leaf, SCHEMA_VERSION)
+    if live is not None:
+        return live
+    for version in sorted(UPGRADABLE_FROM, key=_version_key, reverse=True):
+        older = head(leaf, version)
+        if older is not None:
+            return older
+    return None
+
+
+def _version_key(version: str) -> tuple[int, ...]:
+    """A store schema version as numbers, so ``2.10`` sorts after ``2.9``."""
+    return tuple(int(part) for part in version.split("."))
+
+
 def _live_head(writer: InventoryWriter, product_id: str) -> str | None:
-    """The product's live edition at this sdmxlib's store schema, or ``None``."""
+    """The edition a working copy of the product must be built on to seal: `base_entry`'s, or ``None``."""
     full = writer.full()
     if full is None or product_id not in full.products():
         return None
-    entry = head(full.leaf(product_id), SCHEMA_VERSION)
+    entry = base_entry(full.leaf(product_id))
     return None if entry is None else entry.edition_id
 
 
@@ -1155,10 +1200,9 @@ class WorkingCopy:
             )
             raise InventoryRuleError(msg, rule="kind", product=product_id, edition=None)
         wanted: Kind | None = leaf.kind if leaf is not None else kind
-        live = head(leaf, SCHEMA_VERSION)
-        registry = _build(
-            writer, product_dir, product_id, lifecycle, base=None if live is None else live.edition_id, resume=resume
-        )
+        base = base_entry(leaf)
+        registry = _build(writer, product_dir, product_id, lifecycle, base=base, resume=resume)
+        upgraded = not resume and base is not None and base.schema_version != SCHEMA_VERSION
         edition_dir = registry.edition_dir
         opened = False
         try:
@@ -1173,7 +1217,9 @@ class WorkingCopy:
                 _catalog_schema.create_schema(registry.connection, registry.catalog_name).close()
             cursor = _catalog_schema.use_statcat(registry.connection.cursor(), registry.catalog_name)
             try:
-                resolved = _settle_kind(cursor, product_id, edition_dir.name, wanted, resume=resume)
+                resolved = _settle_kind(
+                    cursor, product_id, edition_dir.name, wanted, resume=resume, keep_index_options=upgraded
+                )
             finally:
                 cursor.close()
             store = _Store._over(
@@ -2019,16 +2065,28 @@ class _RecordedAlreadyError(Exception):
 
 
 def _build(
-    writer: InventoryWriter, product_dir: Path, product_id: str, lifecycle: Lifecycle, *, base: str | None, resume: bool
+    writer: InventoryWriter,
+    product_dir: Path,
+    product_id: str,
+    lifecycle: Lifecycle,
+    *,
+    base: LeafEntry | None,
+    resume: bool,
 ) -> sdmxlib.LocalRegistry:
     """`WorkingCopy._start`'s third step: the build registry of a new edition on *base*, or of the resumed one.
+
+    A *base* at an earlier store schema (`base_entry`) is copied and the copy
+    upgraded (``LocalRegistry.build(upgrade=True)``); the sealed edition stays
+    as it is. A resumed edition at an earlier schema, one statcatlib 0.22 left
+    unsealed, is upgraded in place by `upgrade_schema`, since no sealed
+    edition is touched.
 
     Args:
         writer: The catalog's Inventory writer.
         product_dir: The product's directory.
         product_id: The product.
         lifecycle: The product's lifecycle, for the journal rule.
-        base: The live edition to build on, or ``None``.
+        base: The live entry to build on, or ``None``.
         resume: Reopen the unsealed edition in place of starting one.
 
     Returns:
@@ -2053,13 +2111,18 @@ def _build(
         if not unsealed:
             msg = f"{product_id} has no unsealed edition to resume; call working_copy() to start one"
             raise FileNotFoundError(msg)
+        _upgrade_unsealed(product_dir / unsealed[0].edition_id)
         registry = sdmxlib.LocalRegistry.build(product_dir, resume=unsealed[0].edition_id)
         settle_journal(writer, product_dir, product_id, lifecycle)
         return registry
     product_dir.mkdir(parents=True, exist_ok=True)
     registry = None
     try:
-        registry = sdmxlib.LocalRegistry.build(product_dir, previous=base)
+        registry = sdmxlib.LocalRegistry.build(
+            product_dir,
+            previous=None if base is None else base.edition_id,
+            upgrade=base is not None and base.schema_version != SCHEMA_VERSION,
+        )
     finally:
         if registry is None:
             # sdmxlib makes the edition's directory before it opens the
@@ -2069,6 +2132,19 @@ def _build(
                 if not found.sealed:
                     _edition.discard(product_dir / found.edition_id)
     return registry
+
+
+def _upgrade_unsealed(edition_dir: Path) -> None:
+    """Bring an unsealed edition's store to this sdmxlib's schema in place, logging the version it was at.
+
+    A store at this schema is left alone. One at a version outside
+    ``UPGRADABLE_FROM`` raises sdmxlib's `StoreSchemaError`, as resuming it
+    would.
+    """
+    with duckdb.connect(str(edition_dir / "metadata.duckdb")) as conn:
+        found = upgrade_schema(conn)
+    if found != SCHEMA_VERSION:
+        log.info("upgraded the working copy %s from store schema %s to %s", edition_dir.name, found, SCHEMA_VERSION)
 
 
 def _previous_of(registry: sdmxlib.LocalRegistry) -> str | None:

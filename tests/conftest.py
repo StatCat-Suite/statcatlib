@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import shutil
+import tarfile
 import tempfile
 import weakref
 from collections.abc import Generator, Iterator
@@ -432,6 +433,17 @@ def structure_source(root: Path) -> sl.EditionRegistry:
         edition_dir = builder.edition_dir
     seal_edition(edition_dir, product_id="source", producer=Producer(name="tests", version="1"))
     return sl.LocalRegistry.edition(edition_dir)
+
+
+#: A catalog statcatlib 0.22.0 sealed at sdmxlib store schema 2.52 (`tools/make_v252_fixture.py`).
+V252_ARCHIVE = Path(__file__).parent / "fixtures" / "v252_catalog.tar.xz"
+
+
+def unpack_v252(where: Path) -> Path:
+    """Unpack `V252_ARCHIVE` into *where*; the catalog directory."""
+    with tarfile.open(V252_ARCHIVE) as tar:
+        tar.extractall(where, filter="data")
+    return where / "v252_catalog"
 
 
 def sealed_data_edition(root: Path, *, product_id: str = "p") -> Path:
