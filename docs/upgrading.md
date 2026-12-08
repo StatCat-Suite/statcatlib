@@ -5,7 +5,7 @@ statcatlib is pre-1.0, so a minor version may break; the
 [CHANGELOG](https://github.com/StatCat-Suite/statcatlib/blob/main/CHANGELOG.md)
 lists every change.
 
-## Next release: sdmxlib 0.96.2 and the supersede of an old store schema
+## 0.23.1: sdmxlib 0.96.2 and the supersede of an old store schema
 
 statcatlib requires `sdmxlib>=0.96.2,<0.97`. sdmxlib 0.96.2 adds
 `sdmxlib.inventory.supersede_schema` and `supersede_schema_all`, which
@@ -98,7 +98,7 @@ upload them all before that run.
 4. Supersede the 2.52 entries once every reader runs 0.23 and the old pod
    image's rollback window has closed (sharded catalog spec §9.2 step 5).
    `CatalogAdmin.supersede_schema` and `statcat admin supersede-schema`, in
-   the release after 0.23.0, move each product's live 2.52 edition to
+   0.23.1, move each product's live 2.52 edition to
    `superseded` in one Inventory version:
 
    ```bash

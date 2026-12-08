@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.23.1] - 2026-12-08
+
+statcatlib requires `sdmxlib>=0.96.2,<0.97`. `CatalogAdmin.supersede_schema`
+and `statcat admin supersede-schema` move each product's live entry at an old
+store schema to `superseded` in one Inventory version, which ends the 2.52
+rollout. The `statcat` schema, the section format, the search index format and
+the Inventory format do not change. The
+[upgrading guide](https://statcat-suite.github.io/statcatlib/upgrading/#0231-sdmxlib-0962-and-the-supersede-of-an-old-store-schema)
+gives the command.
+
+### Documentation
+
+- Describe the supersede that ends the 2.52 rollout (GH-182)
+
+### Features
+
+- **admin**: Supersede the live entries at an old store schema (GH-182)
+
+### Testing
+
+- **admin**: Cover the supersede of an old store schema (GH-182)
+
 ## [0.23.0] - 2026-12-08
 
 ### Breaking Changes
