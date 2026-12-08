@@ -41,7 +41,7 @@ from sdmxlib.inventory import (
     root_path,
     sha256_hex,
 )
-from sdmxlib.inventory.conformance import SCHEMA_VERSION
+from sdmxlib.storage.schema import SCHEMA_VERSION
 
 import statcatlib as sc
 from statcatlib.store import blob as blob_module

@@ -25,7 +25,7 @@ from sdmxlib.inventory import (
     root_path,
     sha256_hex,
 )
-from sdmxlib.inventory.conformance import SCHEMA_VERSION
+from sdmxlib.storage.schema import SCHEMA_VERSION
 
 from statcatlib import InventoryWriteRefusedError
 from statcatlib.store.blob import MAX_CLOCK_SKEW, BlobInventoryStorage, BlobLocation, _ObjectOps
