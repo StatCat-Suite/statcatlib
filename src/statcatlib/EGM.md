@@ -134,8 +134,8 @@ and the search index share (`_errors.py`).
 
 ### `admin.py`
 
-`CatalogAdmin` is exported from `statcatlib`; `EditionEntry` and `PruneReport`
-are imported from `statcatlib.admin`.
+`CatalogAdmin` is exported from `statcatlib`; `EditionEntry`, `PruneReport`
+and `SupersedeReport` are imported from `statcatlib.admin`.
 
 - `CatalogAdmin.create(location, *, actor=None, clock=None)`: creates a catalog
   in object storage and returns the operational object over it (GH-159).
@@ -208,6 +208,24 @@ are imported from `statcatlib.admin`.
   cutoff. `_delete` records an `OSError` in `failed` and continues. A dry run
   plans the same steps against the head and changes nothing. It deletes no
   root, leaf or tombstone.
+- `supersede_schema(schema_version, *, reason, dry_run=True) -> SupersedeReport`
+  (GH-182, spec §9.2 step 5): refuses a blank *reason* and a *schema_version*
+  equal to sdmxlib's store `SCHEMA_VERSION` (`ValueError`). `_supersede_plan`
+  runs `sdmxlib.inventory.supersede_schema_all` over every leaf of the head,
+  given `storage.now()`, and names each superseded entry by the head's live
+  entry at *schema_version*. A real run commits the changed leaves in one
+  `InventoryWriter.commit` of kind `release` with `Change(now=)`, re-planned
+  against each head; no changed leaf writes nothing (`seq` `None`). sdmxlib
+  refuses a product whose only live entry is at *schema_version* (rule
+  `head`); the refusal goes into the report and the other products are
+  written. A dry run plans against the head it reads and writes nothing. The
+  change makes no entry live or embargoed, so the cross-product rules do not
+  run. `rollback` stays at this `SCHEMA_VERSION`, so it cannot make the
+  superseded old-schema entry live again.
+- `SupersedeReport`: a frozen attrs value with `schema_version`, `superseded`
+  (`<product>/<edition>`, sorted), `refused` (`<product>/<edition>` to
+  sdmxlib's message, sorted), `dry_run` and `seq` (the `release` version, or
+  `None`).
 - `PruneReport`: a frozen attrs value with `retired` (`<product>/<edition>`),
   `deleted_dirs`, `deleted_files` (paths from the catalog directory),
   `skipped_products` and `failed` (dicts to the reason or error), `root`,
@@ -819,7 +837,9 @@ creates no macro, so it runs on a read-only connection.
 - Each `CatalogAdmin` change writes one Inventory version (a root, and for a
   product change one leaf) and `CURRENT`; over a `BlobLocation` it sends one
   anonymous `HEAD` for the storage clock unless given `clock=`.
-  `advance_current` writes `CURRENT` alone, or nothing. `prune(dry_run=False)` writes at
+  `advance_current` writes `CURRENT` alone, or nothing. `supersede_schema(dry_run=False)`
+  writes at most one version, of kind `release`, and a dry run writes nothing.
+  `prune(dry_run=False)` writes at
   most one, of kind `retire`, deletes edition directories and `data/` files,
   and logs each deleted path at INFO and each failed deletion at WARNING on
   the `statcatlib.admin` logger.

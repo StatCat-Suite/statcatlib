@@ -9,8 +9,9 @@ edition to Azure Blob Storage; `advance_current`, which moves ``CURRENT``
 forward; `gc`, the GC job over a catalog in Azure Blob Storage; and `release`,
 the release job over one. The
 ``admin`` group (`admin_app`) makes the operational changes: ``editions``,
-``release``, ``cancel``, ``rollback`` and ``embargo``, over a catalog directory
-or ``az://``, and ``create``, which creates a catalog at an ``az://`` URL.
+``release``, ``cancel``, ``rollback``, ``embargo`` and ``supersede-schema``,
+over a catalog directory or ``az://``, and ``create``, which creates a catalog
+at an ``az://`` URL.
 The CLI is intentionally thin — the work lives
 in `statcatlib.WorkingCopy.build_index`, `statcatlib.diagnostics`,
 `statcatlib.CatalogAdmin`, `statcatlib.upload_edition`,
@@ -907,7 +908,7 @@ admin_app = typer.Typer(
     name="admin",
     help=(
         "Create a catalog in object storage, and make operational changes to a catalog's Inventory: release, "
-        "cancel, roll back, embargo. "
+        "cancel, roll back, embargo, supersede an old store schema. "
         "On a server, run them under the release job's identity and name yourself in --reason."
     ),
     no_args_is_help=True,
@@ -1136,6 +1137,58 @@ def admin_embargo(
     on = setting is _Switch.ON
     seq = _admin_call(url, "admin embargo", lambda admin: admin.set_embargo(on=on, reason=why))
     _wrote(seq, f"embargo {setting.value}")
+
+
+@admin_app.command("supersede-schema")
+def admin_supersede_schema(
+    url: str = typer.Argument(..., metavar="URL", help=_URL_HELP),
+    schema_version: str = typer.Argument(
+        ..., metavar="SCHEMA_VERSION", help="The old store schema whose live entries end, such as 2.52."
+    ),
+    reason: str = typer.Option(..., "--reason", help="Who and why; the version records it as event.reason."),
+    dry_run: bool = typer.Option(
+        False, "--dry-run", help="Print what it would supersede and refuse, and write nothing."
+    ),
+) -> None:
+    """Supersede every product's live entry at an old store schema (`statcatlib.CatalogAdmin.supersede_schema`).
+
+    Run it once every reader runs at the new schema and the old reader image's
+    rollback window has closed: ``statcat admin rollback`` cannot restore the
+    old schema's entries afterwards. It writes one Inventory version
+    (``event.kind`` ``release``) and prints ``supersede <product>/<edition>``
+    for each entry superseded and ``REFUSED <product>/<edition>: <reason>`` for
+    each refused, such as a product with no live entry at another schema,
+    whose entry stays live. It exits 0 when nothing was refused, 1 when an
+    entry was refused, after writing the rest, or the change failed, printed
+    as ``ERROR <message>``, and 2 on a usage error. The current store schema
+    exits 1.
+    """
+    why = _reason(reason)
+    report = _admin_call(
+        url,
+        "admin supersede-schema",
+        lambda admin: admin.supersede_schema(schema_version, reason=why, dry_run=dry_run),
+    )
+    for entry in report.superseded:
+        _say(f"supersede {entry}")
+    for entry, refusal in report.refused.items():
+        _say(f"REFUSED {entry}: {refusal}", style="red")
+    n, n_refused = len(report.superseded), len(report.refused)
+    if report.dry_run:
+        summary = (
+            f"Without --dry-run, supersede-schema supersedes {n} live edition(s) at schema {schema_version} and "
+            f"refuses {n_refused}. This dry run changed nothing."
+        )
+    elif report.seq is None:
+        summary = f"No live edition at schema {schema_version} was superseded; nothing was written."
+    else:
+        summary = (
+            f"Inventory version {report.seq} written: superseded {n} live edition(s) at schema {schema_version}, "
+            f"refused {n_refused}."
+        )
+    _say(summary, style="red" if n_refused else "green")
+    if n_refused:
+        raise typer.Exit(code=1)
 
 
 # -- gc -----------------------------------------------------------------------

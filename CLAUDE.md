@@ -67,7 +67,7 @@ src/
     ├── cli/            # The `statcat` command (Typer): build-index, verify-catalog, doctor, prune, upload, advance-current, gc, release, admin
     │   └── __init__.py
     ├── catalog.py      # Catalog (create, open), Product, NoLiveEditionError
-    ├── admin.py        # CatalogAdmin: create (blob), rollback, release, cancel, set_embargo, describe, advance_current, prune; local and blob
+    ├── admin.py        # CatalogAdmin: create (blob), rollback, release, cancel, set_embargo, describe, advance_current, supersede_schema, prune; local and blob
     ├── jobs.py         # The jobs configuration: load_jobs_config, RetentionPolicy, AccessPolicy, ExpiryPolicy (Phase 5 D7); decode_registration
     ├── gc.py           # collect_garbage, GcReport, GcStoppedError: the GC job, `statcat gc` (Phase 5 D10)
     ├── release.py      # ReleaseJob, ReleaseReport, ReleaseRefusal, refusal_record: the release job, `statcat release` (Phase 5 D1 to D5, D9)
@@ -595,6 +595,13 @@ Inventory and seals editions:
   or embargoed data edition's `partial_of` cites (`cited_structures`), and
   deletes no root, leaf or tombstone. It returns a `PruneReport`.
   `release` and `rollback` raise `CrossProductRuleError` from `commit`.
+  `supersede_schema(schema_version, *, reason, dry_run=True)` (`statcat admin
+  supersede-schema`, GH-182) ends a store schema rollout (spec §9.2 step 5):
+  it moves each product's live entry at an old schema to `superseded` through
+  `sdmxlib.inventory.supersede_schema_all`, in one `release` version, reports
+  a product live only at that schema as refused (rule `head`), refuses this
+  `SCHEMA_VERSION` with `ValueError`, and returns a `SupersedeReport`.
+  `rollback` cannot make the superseded entry live again.
 - **Section format 3.** The manifest's `statcat` section
   (`bundle.STATCAT_SECTION_FORMAT`) holds `format`, `kind`, `lifecycle`,
   `statcatlib_version`, `datasets` and `search`. `kind` is `"data"` or
@@ -871,7 +878,7 @@ stating it.
 - **HTTP**: `httpx`
 - **SDMX dependency**: `sdmxlib` (ingest, store, query, editions and the Inventory; the domain model takes only `InternationalString`).
   Every suite library is pre-1.0, so a minor bump may break: `pyproject.toml`
-  caps each suite dependency below its next minor (`sdmxlib>=0.96.1,<0.97`),
+  caps each suite dependency below its next minor (`sdmxlib>=0.96.2,<0.97`),
   and the PR that adopts a new minor raises the cap (GH-67).
 - **Testing**: `pytest`
 - the `ruff.toml` file will NEVER be changed to fix a linting error. If a fix can't be made ask the user to change it.

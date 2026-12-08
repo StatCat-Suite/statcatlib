@@ -5,6 +5,16 @@ statcatlib is pre-1.0, so a minor version may break; the
 [CHANGELOG](https://github.com/StatCat-Suite/statcatlib/blob/main/CHANGELOG.md)
 lists every change.
 
+## Next release: sdmxlib 0.96.2 and the supersede of an old store schema
+
+statcatlib requires `sdmxlib>=0.96.2,<0.97`. sdmxlib 0.96.2 adds
+`sdmxlib.inventory.supersede_schema` and `supersede_schema_all`, which
+`CatalogAdmin.supersede_schema` and `statcat admin supersede-schema` run to
+end the 2.52 rollout: step 4 of the 0.23.0 upgrade order below
+([GH-182](https://github.com/StatCat-Suite/statcatlib/issues/182)). The
+`statcat` schema, the section format, the search index format and the
+Inventory format, 1.2, do not change.
+
 ## 0.23.0: sdmxlib 0.96.1, every edition sealed again from its 2.52 edition, and search index format 3 refused
 
 statcatlib requires `sdmxlib>=0.96.1,<0.97`. sdmxlib 0.96 moves the store
@@ -85,11 +95,27 @@ upload them all before that run.
    upgraded before its product is sealed again finds no live edition.
    `statcat verify-catalog` on this release checks a 2.52 entry by its
    manifest's SHA-256 and routing fields only.
+4. Supersede the 2.52 entries once every reader runs 0.23 and the old pod
+   image's rollback window has closed (sharded catalog spec §9.2 step 5).
+   `CatalogAdmin.supersede_schema` and `statcat admin supersede-schema`, in
+   the release after 0.23.0, move each product's live 2.52 edition to
+   `superseded` in one Inventory version:
 
-The 2.52 entries stay live for statcatlib 0.22 readers until they are
-superseded (sharded catalog spec §9.2 step 5), and the release job retires
-only superseded and withdrawn entries. statcatlib has no operation that
-supersedes them yet.
+   ```bash
+   statcat admin supersede-schema az://catalogs/stc 2.52 --reason "jdoe: end the 2.52 rollout" --dry-run
+   statcat admin supersede-schema az://catalogs/stc 2.52 --reason "jdoe: end the 2.52 rollout"
+   ```
+
+   A product with no live 2.54 edition is refused and reported, and its 2.52
+   edition stays live; seal it again and run the command once more. The
+   superseded 2.52 entries then follow the retention: the release job retires
+   them after `retire_after` (`prune` on a laptop), and `statcat gc` deletes
+   their files. A statcatlib 0.22 reader finds no live edition afterwards,
+   and `rollback` cannot make a 2.52 edition live again, since it acts on the
+   live edition at 2.54.
+
+The 2.52 entries stay live for statcatlib 0.22 readers until step 4, since
+the release job retires only superseded and withdrawn entries.
 
 **Format 3 search indexes are refused.** statcatlib 0.21 and 0.22 opened a
 format 3 index, written by statcatlib 0.20 or earlier, for everything but
