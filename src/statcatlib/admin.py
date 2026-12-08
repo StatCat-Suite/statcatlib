@@ -13,6 +13,7 @@ explicitly with `CatalogAdmin.open` and is never returned by an attribute of
 | `CatalogAdmin.set_embargo` | the root's ``embargo`` | ``embargo-change`` |
 | `CatalogAdmin.describe` | the root's ``extensions.statcat`` | ``describe`` |
 | `CatalogAdmin.prune` | `sdmxlib.inventory.retire` | ``retire`` |
+| `CatalogAdmin.supersede_schema` | `sdmxlib.inventory.supersede_schema_all` | ``release`` |
 
 Each of them requires a ``reason`` and writes one Inventory version through
 `InventoryWriter.commit`, which re-applies the rule to the new head after a
@@ -63,6 +64,7 @@ from sdmxlib.inventory import (
     head,
     release,
     rollback,
+    supersede_schema_all,
 )
 from sdmxlib.storage.schema import SCHEMA_VERSION
 
@@ -87,7 +89,7 @@ if TYPE_CHECKING:
 
     from statcatlib.model.catalog import CatalogDescription
 
-__all__ = ["CatalogAdmin", "EditionEntry", "PruneReport"]
+__all__ = ["CatalogAdmin", "EditionEntry", "PruneReport", "SupersedeReport"]
 
 log = logging.getLogger(__name__)
 
@@ -148,6 +150,57 @@ class PruneReport:
     root: Path
     dry_run: bool
     seq: int | None
+
+
+@frozen
+class SupersedeReport:
+    """What `CatalogAdmin.supersede_schema` superseded and refused, or would have in a dry run.
+
+    Attributes:
+        schema_version: The old store schema whose live entries it superseded.
+        superseded: Each entry moved from ``live`` to ``superseded``, as
+            ``<product>/<edition_id>``, sorted.
+        refused: Each live entry at *schema_version* that sdmxlib's rule
+            refused, as ``<product>/<edition_id>``, to the refusal's message.
+            A product whose only live entry is at *schema_version* is refused
+            (rule ``head``), so no reader at another schema loses its head.
+        dry_run: Whether this is a dry run, which wrote nothing.
+        seq: The Inventory version written, or ``None`` when nothing was
+            superseded or the run was dry.
+    """
+
+    schema_version: str
+    superseded: tuple[str, ...]
+    refused: dict[str, str]
+    dry_run: bool
+    seq: int | None
+
+
+def _supersede_plan(
+    full: FullInventory | None, schema_version: str, now: datetime
+) -> tuple[dict[str, Leaf], tuple[str, ...], dict[str, str]]:
+    """`supersede_schema_all` over every leaf of *full*: the changed leaves, the superseded entries and the refusals.
+
+    Args:
+        full: The head, or ``None`` before the first version.
+        schema_version: The old store schema.
+        now: The storage's clock, which the rule records as ``state_changed_at``.
+
+    Returns:
+        The next leaf of each changed product; each superseded entry as
+        ``<product>/<edition_id>``, sorted; and each refused entry's reason,
+        keyed the same way.
+    """
+    if full is None:
+        return {}, (), {}
+    leaves = full.leaves()
+    changed, refused = supersede_schema_all(leaves, schema_version, now=now)
+    superseded: list[str] = []
+    for product_id in changed:
+        live = head(leaves[product_id], schema_version)
+        if live is not None:
+            superseded.append(f"{product_id}/{live.edition_id}")
+    return changed, tuple(sorted(superseded)), dict(sorted(refused.items()))
 
 
 def _busy(product_dir: Path, tombstoned: Collection[str]) -> str | None:
@@ -253,11 +306,13 @@ def _refuse_orphans(location: BlobLocation) -> None:
 
 
 class CatalogAdmin:
-    """Operational changes to a catalog's Inventory: rollback, release, cancel, embargo, description and prune.
+    """Operational changes to a catalog's Inventory: rollback, release, cancel, embargo, description, supersede, prune.
 
     Open one with `open`. Every method but `editions`, `products`,
-    `embargo` and `prune` writes one Inventory version and returns its
-    number; `prune` writes at most one and returns a `PruneReport`.
+    `embargo`, `supersede_schema` and `prune` writes one Inventory version and
+    returns its number; `supersede_schema` writes at most one and returns a
+    `SupersedeReport`, and `prune` writes at most one and returns a
+    `PruneReport`.
     """
 
     _writer: InventoryWriter
@@ -679,6 +734,77 @@ class CatalogAdmin:
             return Change(leaves={}, extensions=extensions)
 
         return self._writer.commit(change, kind="describe", reason=reason).seq
+
+    def supersede_schema(self, schema_version: str, *, reason: str, dry_run: bool = True) -> SupersedeReport:
+        """Supersede every product's live entry at an old store schema, ending a schema rollout (spec §9.2 step 5).
+
+        After a store schema rollout each product sealed again has a live
+        entry at the old schema beside its live entry at this one, and the
+        release job retires only ``superseded`` and ``withdrawn`` entries.
+        This moves each product's live entry at *schema_version* to
+        ``superseded``, through `sdmxlib.inventory.supersede_schema_all`, in
+        one Inventory version (``event.kind`` ``release``) that records
+        *reason*. A lost race re-applies the rule to the new head. The
+        superseded entries then retire under the retention window: the release
+        job's ``retire_after`` on object storage, `prune` on local disk.
+
+        sdmxlib refuses a product whose only live entry is at
+        *schema_version* (rule ``head``), so a reader at another schema never
+        loses its head. A refusal leaves that product's entry live and is
+        reported in `SupersedeReport.refused`; the other products are still
+        written. A product with no live entry at *schema_version* is left out
+        of the report.
+
+        Run it once every reader runs a statcatlib at this schema and the old
+        reader image's rollback window has closed. `rollback` cannot restore
+        the old-schema head afterwards: it acts on the live edition at this
+        sdmxlib's schema, and the old schema has no live edition left to
+        withdraw. A reader still at the old schema finds no live edition.
+
+        With ``dry_run=True``, the default, it writes nothing and reports
+        what a real run would supersede and refuse against the head it reads.
+
+        Args:
+            schema_version: The old store schema, such as ``"2.52"``.
+            reason: Why, recorded as the version's ``event.reason``. A dry run
+                requires one too.
+            dry_run: Report only, the default; ``False`` writes the version.
+
+        Returns:
+            The report.
+
+        Raises:
+            ValueError: *schema_version* is this sdmxlib's store schema
+                (`sdmxlib.storage.schema.SCHEMA_VERSION`), whose entries are
+                the readers' heads, or *reason* is blank.
+
+        `InventoryContentionError` follows `MAX_RACES` lost races, and nothing
+        is written.
+        """
+        _require_reason(reason)
+        if schema_version == SCHEMA_VERSION:
+            msg = (
+                f"supersede_schema ends a rollout from an old store schema; {schema_version} is this sdmxlib's "
+                "store schema, whose live entries are every current reader's heads"
+            )
+            raise ValueError(msg)
+        if dry_run:
+            _, superseded, refused = _supersede_plan(self._writer.full(), schema_version, self._writer.storage.now())
+            return SupersedeReport(schema_version, superseded, refused, dry_run=True, seq=None)
+        outcome: list[tuple[tuple[str, ...], dict[str, str]]] = []
+
+        def change(full: FullInventory | None) -> Change | None:
+            now = self._writer.storage.now()
+            changed, superseded, refused = _supersede_plan(full, schema_version, now)
+            outcome[:] = [(superseded, refused)]
+            if not changed:
+                return None
+            return Change(leaves=changed, now=now)
+
+        written = self._writer.commit(change, kind="release", reason=reason)
+        [(superseded, refused)] = outcome
+        seq = None if written is None else written.seq
+        return SupersedeReport(schema_version, superseded, refused, dry_run=False, seq=seq)
 
     # -- prune -----------------------------------------------------------
 

@@ -26,7 +26,7 @@ and `admin` over an `az://` catalog. `build-index` is the only command that need
 The console script is `statcat`, with eight commands, `build-index`,
 `verify-catalog`, `doctor`, `prune`, `upload`, `advance-current`, `gc` and `release`, and the
 `admin` group (`admin_app`, added with `app.add_typer`): `create`, `editions`,
-`release`, `cancel`, `rollback` and `embargo`.
+`release`, `cancel`, `rollback`, `embargo` and `supersede-schema`.
 
 ## Interface
 
@@ -54,6 +54,7 @@ Commands:
 | `statcat admin cancel URL PRODUCT EDITION --reason TEXT` | `admin_cancel` | `.cancel(product, edition, reason=)` | as `release` |
 | `statcat admin rollback URL PRODUCT [--to EDITION] [--if-live EDITION] --reason TEXT` | `admin_rollback` | `.rollback(product, to=, if_live=, reason=)` | as `release` |
 | `statcat admin embargo URL on\|off --reason TEXT` | `admin_embargo` | `.set_embargo(on=, reason=)` | as `release`, and the setting the catalog has already (`ValueError`) |
+| `statcat admin supersede-schema URL SCHEMA_VERSION --reason TEXT [--dry-run]` | `admin_supersede_schema` | `.supersede_schema(schema_version, reason=, dry_run=)`; prints `supersede <product>/<edition>` per entry superseded, `REFUSED <product>/<edition>: <reason>` per entry refused, and a summary | as `release`, the current store schema (`ValueError`), and any refused entry, after the rest is written (or, with `--dry-run`, planned) |
 | `statcat gc AZ_URL --config FILE [--dry-run] [--forecast FILE] [--discard PRODUCT/EDITION ...]` | `gc` | `load_jobs_config(config)`, then `collect_garbage(location, jobs.retention, storage=BlobInventoryStorage(location), dry_run=, forecast=_forecast(file), discard=)` | a `JobsConfigError` (before any request; stdout empty), a `GcStoppedError`, `InventoryError` (the storage clock included), `BlobStoreError` or `ClientAuthenticationError` (`step.failed` on stdout, `ERROR <message>` on stderr), or a failed deletion (`FAIL <path>: <error>`); exit 2 as `upload` for a usage error, `s3://` or a refused variable, and for an unreadable or non-JSON `--forecast`, a `--discard` that is no `<product>/<edition>` or names a recorded edition (`ValueError`), or a store other than `AzureStore` (`_require_azure`) |
 | `statcat release AZ_URL --config FILE [--dry-run]` | `release` | `load_jobs_config(config)`, then `ReleaseJob(location, jobs, rest=AzureBlobRest(location), listing=AzureReaderListing(access.storage_account, access.container, arm_token=, scopes=access.scopes), storage=BlobInventoryStorage(location)).run(dry_run=)` | a `JobsConfigError`, or a configuration with no `[access]` (before any request; stdout empty); an `[access]` for another container or account, or a bad resource id (`ValueError`, `ERROR <config>: <message>`); a run that stopped: `FileNotFoundError`, `InventoryError` (an opted-in catalog and the storage clock included), `BlobStoreError` or `ClientAuthenticationError` (`step.failed` with `detail.step` `start` on stdout, `ERROR <message>` on stderr); or a step in `ReleaseReport.failed` (`ERROR <step>: <error>`). Refusals, a held release and a release skipped by the access check leave exit 0. Exit 2 as `upload` for a usage error, `s3://` or a refused variable, and for a store other than `AzureStore` (`_require_azure`) |
 | `statcat upload EDITION_DIR AZ_URL [--release-at TIME]` | `upload` | `upload_edition(edition_dir, location, release_at=)` | a finding, each printed as `FAIL <file>: <detail>`, or a `ManifestError`, `BlobStoreError` or `ClientAuthenticationError`, printed as `ERROR <message>`; exit 2 on a usage error, a bad `AZ_URL`, `s3://`, no `AZURE_STORAGE_ACCOUNT_NAME`, a refused `obstore` variable set, even empty, in any spelling `obstore` reads (`_REFUSED_VARIABLES`, matched by `_refused_variables`: `AZURE_` then any case), a naive time, a missing `blob` extra, or an environment value `obstore` cannot parse, such as `AZURE_DISABLE_TAGGING=junk` (`GenericError` from the store build, before any request) |
@@ -179,7 +180,8 @@ Private helpers that tests and later commands rely on:
 - `admin editions` writes nothing. `admin create` writes `catalog.json` alone, with one
   create-only Put, after one read of `catalog.json` and one listing each of `inventory/`,
   `products/` and `pending/`, stopped at the first object; it reads no storage clock and asks
-  for no token of its own. Each other `admin` command writes one
+  for no token of its own. `admin supersede-schema` writes at most one Inventory
+  version, and nothing with `--dry-run`. Each other `admin` command writes one
   Inventory version, and `advance-current` writes `CURRENT` alone, or nothing.
 - `gc` writes nothing to the catalog. It deletes under `products/` and `pending/`
   unless `--dry-run`. Its standard output holds one JSON line per event and nothing
