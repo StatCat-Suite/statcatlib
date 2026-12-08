@@ -2,6 +2,43 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.23.0] - 2026-12-08
+
+### Breaking Changes
+
+statcatlib requires `sdmxlib>=0.96.1,<0.97`. sdmxlib 0.96 moves the store
+schema from 2.52 to 2.54, so every product is sealed again from its 2.52
+edition; sdmxlib 0.96.1 upgrades a copy of the 2.52 store in place, so the
+seal needs no sources. This release reads only editions sealed at 2.54 and
+refuses a search index of format 3 with `IncompatibleCatalogError`. The
+`statcat` schema, the `statcat` section format and search index format 4 do
+not change. The
+[upgrading guide](https://statcat-suite.github.io/statcatlib/upgrading/#0230-sdmxlib-0961-every-edition-sealed-again-from-its-252-edition-and-search-index-format-3-refused)
+gives the re-seal loop and the upgrade order.
+
+- **deps**: Require sdmxlib>=0.96.1,<0.97
+- **search**: Refuse search index format 3
+
+### Bug Fixes
+
+- **release**: Check structure editions at this store schema only
+
+### Documentation
+
+- Describe the upgrade to sdmxlib 0.96 and store schema 2.54
+- Describe the re-seal of a 2.52 edition without its sources
+
+### Features
+
+- **store**: Start a working copy from a product's live 2.52 edition
+
+### Testing
+
+- Take the store schema version from sdmxlib.storage.schema
+- Remove the search index format 3 fixture and its tests
+- Cover a product whose editions were sealed at store schema 2.52
+- Add a catalog statcatlib 0.22 sealed at store schema 2.52
+
 ## [0.22.0] - 2026-12-05
 
 statcatlib requires `sdmxlib>=0.95,<0.96`. sdmxlib 0.95 keeps the store

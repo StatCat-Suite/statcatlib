@@ -5,7 +5,7 @@ statcatlib is pre-1.0, so a minor version may break; the
 [CHANGELOG](https://github.com/StatCat-Suite/statcatlib/blob/main/CHANGELOG.md)
 lists every change.
 
-## Next release: sdmxlib 0.96.1, every edition sealed again from its 2.52 edition, and search index format 3 refused
+## 0.23.0: sdmxlib 0.96.1, every edition sealed again from its 2.52 edition, and search index format 3 refused
 
 statcatlib requires `sdmxlib>=0.96.1,<0.97`. sdmxlib 0.96 moves the store
 schema from 2.52 to 2.54, so every edition is sealed again with this release.
