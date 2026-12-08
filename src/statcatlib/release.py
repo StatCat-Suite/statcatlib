@@ -46,6 +46,15 @@ sdmxlib's ``record`` adds ``duplicate``, ``tombstone`` and ``kind``, and the
 cross-product rules add ``full-artefacts``, ``structure-home`` and
 ``publish-order``. A refusal never stops another registration's record.
 
+**A store schema change.** An edition at this sdmxlib's store schema built on
+the product's live edition at an earlier one (sharded catalog spec §9.2 step
+2) passes ``chain``, since the Inventory records its ``previous``, and
+``pending-fork`` groups it apart from editions at the earlier schema. A
+``final`` product's edition is compared with that live edition. Its release
+supersedes nothing: the earlier entry stays live for readers at its schema,
+since the head is per product and schema (spec §6.4). The reference check
+reads structure editions at this schema only.
+
 **The refusal record.** The newest run's refusals live in the newest root's
 ``extensions.statcat.release`` (`refusal_record`), where the next run, an
 operator and an alert read them. Step 5 writes it whenever it differs from the
@@ -89,6 +98,7 @@ from sdmxlib.inventory import (
     sha256_hex,
     supersede_pending,
 )
+from sdmxlib.storage.schema import SCHEMA_VERSION
 
 from statcatlib.access import AccessListingError, AccessResult, check_access
 from statcatlib.bundle import PRODUCT_KINDS, ROOT_SECTION_FORMAT, STATCAT_SECTION
@@ -468,9 +478,11 @@ def structure_entries(
     """The structure editions an edition of *product_id* is checked with, as Inventory entries.
 
     It makes `statcatlib.store.working_copy.structure_editions`'s choice over
-    entries in place of directories: the live and embargoed editions of every
-    other structure product in *full*, with each product of *batch* holding
-    its batch edition in place of its recorded ones.
+    entries in place of directories: the live and embargoed editions at this
+    sdmxlib's store schema of every other structure product in *full*, with
+    each product of *batch* holding its batch edition in place of its
+    recorded ones. An edition at another schema is left out, since sdmxlib
+    cannot open its store.
 
     Args:
         full: The head, or ``None`` before the first version.
@@ -490,7 +502,7 @@ def structure_entries(
         found += [
             StructureEntry(other, entry.edition_id, entry.manifest_sha256)
             for entry in leaf.editions
-            if entry.state in cross_product.ACTIVE
+            if entry.state in cross_product.ACTIVE and entry.schema_version == SCHEMA_VERSION
         ]
     return found
 
