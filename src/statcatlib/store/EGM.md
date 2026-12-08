@@ -634,7 +634,5 @@ Imports only sdmxlib, so `inventory.py` can import it.
   `tests/test_spatial_key.py` (the SQL key against `spatial_key` over a
   corpus, and the pinned hash) and `tests/test_language_tags.py` (every
   `lang` parameter refuses a malformed tag; no string default; `tag_alias`;
-  msgspec JSON order). Search format 4: `tests/test_search_tags.py`,
-  `tests/test_language_alternates.py`, and `tests/test_index_v3.py` over
-  the checked-in version 3 fixture `tests/fixtures/v3_catalog.tar.xz`
-  (built by `tools/make_v3_fixture.py`).
+  msgspec JSON order). Search format 4: `tests/test_search_tags.py` and
+  `tests/test_language_alternates.py`.

@@ -5,8 +5,7 @@ changes meaning, so an index at another version would be served wrongly.
 This build writes version 4 and opens versions 3 and 4
 (``docs/design/label-lookup.md``, LL-D15): a sealed edition's view refuses
 any other version, and so does a working copy that carries such an index
-from the edition it is built on. ``tests/test_index_v3.py`` covers version 3
-with a catalog sealed by statcatlib 0.20.
+from the edition it is built on.
 
 Another version is simulated by rewriting ``search/index.json`` in the sealed
 edition, which is the only thing the guard reads. The view's manifest check
