@@ -542,3 +542,51 @@ class TestAResealOfA252Edition:
             assert [d.identifier for d in view.query(sc.OpenDataset).all()] == ["rain"]
             assert view.registry.obs(flow).frame().height == 2
             assert view.search("rainfall", lang="en").total >= 1
+
+    def test_a_supersede_ends_the_2_52_head_and_the_job_retires_it_after_the_window(
+        self,
+        catalog: BlobLocation,
+        writer: InventoryWriter,
+        clock: Clock,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        root = unpack_v252(tmp_path / "local")
+        [old] = (root / "products" / "sealed").glob("*/manifest.json")
+        [geo] = (root / "products" / "structure-geo").glob("*/manifest.json")
+        with monkeypatch.context() as patch:
+            # statcatlib 0.22 checked and uploaded them; this sdmxlib opens no store at 2.52.
+            patch.setattr("statcatlib.upload._verify", lambda *args: None)
+            _stores.record_uploaded(writer, catalog, old.parent)
+            _stores.record_uploaded(writer, catalog, geo.parent)
+        with sc.Catalog.create(root, exist_ok=True) as cat:
+            edition = cat.product("sealed").working_copy().seal()
+        new = _stores.upload(catalog, root / "products" / "sealed" / edition.edition_id, release_at=clock.now + _MINUTE)
+        _run(catalog, clock)
+        clock.now += 2 * _MINUTE
+        assert _run(catalog, clock).released == (f"sealed/{new.edition_id}",)
+        admin = CatalogAdmin.open(catalog, actor="release-job", clock=clock)
+        before = writer.head()
+        assert before is not None
+
+        dry = admin.supersede_schema("2.52", reason="jdoe: plan the end of the 2.52 rollout")
+        head = writer.head()
+        assert head is not None
+        assert head.seq == before.seq
+        report = admin.supersede_schema("2.52", reason="jdoe: end the 2.52 rollout", dry_run=False)
+
+        old_key, geo_key = f"sealed/{old.parent.name}", f"structure-geo/{geo.parent.name}"
+        assert (dry.superseded, list(dry.refused)) == ((old_key,), [geo_key])
+        assert (report.superseded, list(report.refused), report.seq) == ((old_key,), [geo_key], before.seq + 1)
+        head = writer.head()
+        assert head is not None
+        assert (head.event.kind, head.event.reason) == ("release", "jdoe: end the 2.52 rollout")
+        assert _states(catalog) == {"sealed": ["superseded", "live"], "structure-geo": ["live"]}
+        assert _full(catalog).entries("sealed")[0].state_changed_at == clock.now
+
+        clock.now += timedelta(days=90) - _MINUTE
+        assert _run(catalog, clock).retired == ()
+        clock.now += 2 * _MINUTE
+        assert _run(catalog, clock).retired == (old_key,)
+        entries = {e.edition_id: (e.schema_version, e.state) for e in _full(catalog).entries("sealed")}
+        assert entries == {new.edition_id: (SCHEMA_VERSION, "live")}
