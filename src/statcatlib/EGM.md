@@ -631,8 +631,7 @@ creates no macro, so it runs on a read-only connection.
 ### `_errors.py`
 
 - `IncompatibleCatalogError(RuntimeError)`: a catalog or edition in a layout
-  or at a version this build does not read, or a search over a version 3
-  index. A leaf module importing nothing from statcatlib, so
+  or at a version this build does not read. A leaf module importing nothing from statcatlib, so
   `store/lance.py` can raise it; `statcatlib` and `store.store` re-export
   it.
 

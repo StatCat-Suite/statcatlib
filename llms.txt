@@ -383,7 +383,7 @@ view.query(sc.DataService).filter(
 
 A dataset's search text holds its title, description and keywords, plus its theme labels and dimension names, so BM25 also finds datasets by classification metadata.
 
-Every search takes `lang`, required, one tag: it names the language table to read. An alternate tag's text (open.canada.ca's `en-t-fr`) is indexed in its primary's table, so `lang="en"` finds it, and each hit's `lang` is the stored tag of the row that matched. A sequence of tags raises `TypeError`. Search over an index written by statcatlib 0.20 or earlier (format 3) raises `IncompatibleCatalogError` until the product is re-indexed.
+Every search takes `lang`, required, one tag: it names the language table to read. An alternate tag's text (open.canada.ca's `en-t-fr`) is indexed in its primary's table, so `lang="en"` finds it, and each hit's `lang` is the stored tag of the row that matched. A sequence of tags raises `TypeError`.
 
 ```python
 # Standalone BM25 search over datasets, concepts and codes; each item is a Hit

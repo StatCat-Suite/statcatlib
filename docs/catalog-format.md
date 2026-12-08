@@ -456,14 +456,11 @@ from `Product.view` and `Product.working_copy`, naming the version and the
 statcatlib release in `written_by`. Indexes of version 2 or lower exist only
 in layouts statcatlib 0.12 refuses (§1.4).
 
-statcatlib writes version 4 and reads versions 3 and 4. A version 3 index,
-written by statcatlib 0.20 or earlier, opens: its layout, row counts and
-carried vectors are read, and label, facet and query calls on the edition
-work. Every search over it raises `IncompatibleCatalogError`, naming the fix:
-open a working copy, call `build_index()`, and seal. A seal never keeps a
-version 3 index; it rebuilds it at version 4, also when no row changed. A
-version 3 manifest has no `language_pairs`, and its `languages` may list an
-alternate tag with a table of its own.
+statcatlib writes and reads version 4 only. statcatlib 0.21 and 0.22 also
+opened version 3, written by statcatlib 0.20 or earlier, for everything but
+search. statcatlib 0.23 refuses it: every edition holding one is at sdmxlib
+store schema 2.52, which sdmxlib 0.96 does not open, so such a product is
+ingested and sealed again.
 
 ### 4.2 Tables and languages
 
@@ -516,8 +513,6 @@ Columns of other kinds hold an empty value.
 A producer MAY reuse a stored vector for a text whose `text_sha256` matches,
 in place of encoding it again; statcatlib's `build_index` does. A table
 written before the column was added has none, and a reader MUST accept it.
-`text_sha256` keeps its name and value at version 4, so a producer reuses a
-version 3 table's vectors.
 
 ### 4.3 `embeddings.json`
 

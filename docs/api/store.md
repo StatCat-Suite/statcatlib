@@ -549,9 +549,6 @@ to narrow by dataset kind.
 Requires LanceDB (`statcatlib[search]`). Returns an empty `SearchResult` when
 the edition has no search index, as in a product's first working copy before
 `wc.build_index()`, or without the extra; it never raises for a missing index.
-It raises `IncompatibleCatalogError` for an index of format 3, written by
-statcatlib 0.20 or earlier, until the product is re-indexed
-([Upgrading](../upgrading.md#stored-data)).
 
 Each hit's `lang` is the stored tag of the row that matched, which can be an
 alternate of the tag searched: a search with `lang="en"` on open.canada.ca
@@ -727,8 +724,7 @@ write no `embeddings.json` at all.
 
 An empty layout means the edition has no index to search. `Product.view`
 refuses an index format this build does not read with
-`IncompatibleCatalogError`. A format 3 index opens, reports its layout, and
-raises on every search.
+`IncompatibleCatalogError`, a format 3 index included.
 
 ```python
 if not view.index_layout:

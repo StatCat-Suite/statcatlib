@@ -42,8 +42,6 @@ from typing import TYPE_CHECKING, NotRequired, TypedDict
 
 from sdmxlib import normalize_tag, tag_alias
 
-from statcatlib._errors import IncompatibleCatalogError
-
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -74,11 +72,11 @@ _MANIFEST_FILE = "index.json"
 #: column ``document`` beside the new concept columns
 #: (``docs/design/label-lookup.md``, LL-D9, LL-D15).
 _MANIFEST_VERSION = 4
-#: The manifest versions this build opens. Version 3 stays readable for
-#: everything but search, so an edition sealed by statcatlib 0.20 opens and
-#: re-indexes; a search over it raises (`LanceIndex.check_searchable`). A
-#: reader refuses any other version (GH-40).
-_READABLE_VERSIONS = frozenset({3, 4})
+#: The manifest versions this build opens. A reader refuses any other version
+#: (GH-40). Version 3, written by statcatlib 0.20 and earlier, is refused:
+#: every edition it was sealed in is at sdmxlib store schema 2.52, which
+#: sdmxlib 0.96 does not open.
+_READABLE_VERSIONS = frozenset({4})
 
 #: Rows *carrying a vector* that a language's table needs before an ANN
 #: index is worth building. IVF-PQ needs this many to train at all, and
@@ -1190,35 +1188,13 @@ class LanceIndex:
 
     @property
     def version(self) -> int | None:
-        """The manifest version ``index.json`` records; ``None`` without a manifest.
-
-        Writing the manifest sets it to `_MANIFEST_VERSION`, so an index
-        rebuilt over a carried version 3 index reports 4.
-        """
+        """The manifest version ``index.json`` records; ``None`` without a manifest."""
         return self._version
 
     @property
     def language_pairs(self) -> dict[str, str]:
         """Each alternate tag the index routes to its primary's table, ``{alternate: primary}``."""
         return dict(self._pairs)
-
-    def check_searchable(self) -> None:
-        """Refuse a search over a version 3 index, naming the fix.
-
-        Version 3 opens for everything but search (LL-D15): its tables hold
-        the ``text`` column and no language pairs, so a search would read the
-        wrong columns.
-
-        Raises:
-            IncompatibleCatalogError: The index is version 3.
-        """
-        if self._version == 3:
-            msg = (
-                f"the search index in {self._path} is format 3, written by statcatlib 0.20 or earlier, and this "
-                f"build searches format {_MANIFEST_VERSION} only; re-index the product: open a working copy, "
-                "call build_index(), and seal it"
-            )
-            raise IncompatibleCatalogError(msg)
 
     def _read_manifest(self) -> dict[str, object] | None:
         """Return the parsed manifest, or ``None`` when absent or corrupt.
@@ -1283,10 +1259,8 @@ class LanceIndex:
         An alternate tag routes to its primary's table (``language_pairs``).
         A malformed *lang* raises `sdmxlib.InvalidTagError`, and one that is
         not a ``str`` (a sequence of tags included) raises `TypeError`: a
-        search reads one table, with one stemmer. A version 3 index raises
-        `IncompatibleCatalogError` (`check_searchable`).
+        search reads one table, with one stemmer.
         """
-        self.check_searchable()
         tag = normalize_tag(lang)
         return self._langs.get(tag_alias(self._pairs.get(tag, tag)))
 
@@ -1321,7 +1295,7 @@ class LanceIndex:
         return sorted(self._langs)
 
     def table_for(self, lang: str) -> lancedb.table.Table | None:
-        """Return the Lance table serving *lang*, or ``None``; a version 3 index raises.
+        """Return the Lance table serving *lang*, or ``None``.
 
         The escape hatch for inspecting a single language's corpus
         directly — index introspection and tests. Callers doing ordinary
@@ -1469,9 +1443,7 @@ class LanceIndex:
             annotations: The annotations *rows* were built from. Recorded in
                 the same manifest write that commits the new tables, so
                 the two cannot disagree after a crash. With no *rows*, no
-                table is built and the manifest records them alone; over a
-                carried version 3 index the carried tables are dropped first,
-                so no version 4 manifest names a version 3 table.
+                table is built and the manifest records them alone.
 
         Raises:
             Exception: Whatever the underlying build raised. Every table
@@ -1481,10 +1453,9 @@ class LanceIndex:
         """
         self._pairs = dict(pairs)
         if not rows:
-            dropped = self._drop_version_3()
             # No tables to build, but the annotations are still recorded: an
             # edition with no rows seals with a fingerprint like any other.
-            if annotations is not None or dropped:
+            if annotations is not None:
                 self._annotations = annotations
                 self._write_manifest(self._langs)
             return
@@ -1529,21 +1500,6 @@ class LanceIndex:
         for name in superseded:
             with contextlib.suppress(Exception):
                 self._db.drop_table(name)
-
-    def _drop_version_3(self) -> bool:
-        """Drop a carried version 3 index's tables, so the next manifest names none of them.
-
-        A manifest naming a version 3 table would be read as version 4.
-
-        Returns:
-            Whether the index was version 3.
-        """
-        if self._version != 3:
-            return False
-        for index in self._langs.values():
-            index.drop()
-        self._langs = {}
-        return True
 
     def drop_carried(self) -> bool:
         """Drop every table another edition wrote, so the index holds this edition's tables only.
