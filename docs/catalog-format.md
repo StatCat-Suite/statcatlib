@@ -201,7 +201,8 @@ to string.
   resume, so a resumed working copy keeps the kind it was started with. A
   new edition also drops the `partial_of`, `fill_in_progress`,
   `index_options` and `index_built_from` keys the previous edition's
-  `metadata.duckdb` carries. Readers take the kind from
+  `metadata.duckdb` carries; a new edition built on one at an earlier store
+  schema keeps `index_options`. Readers take the kind from
   the manifest's `statcat` section (§3); the `_meta` keys are the writer's.
 - `statcat._meta.partial_of` is a JSON object from a codelist URN to the
   fingerprint of the full codelist `WorkingCopy.fill_dataflows` cut it from,
@@ -233,8 +234,13 @@ to string.
 sdmxlib refuses an edition on another store schema with `StoreSchemaError`:
 `LocalRegistry.edition` reads the manifest's `schema_version` before it opens
 `metadata.duckdb`, which is `Product.view`'s path, and `LocalRegistry.build`
-checks the copied store, which is `Product.working_copy`'s. An edition on
-another store schema is rebuilt from its sources with a matching release.
+checks the copied store, which is `Product.working_copy`'s. A working copy
+of a product whose live edition is at a schema in
+`sdmxlib.storage.schema.UPGRADABLE_FROM`, and which has none at this schema,
+builds on that edition with `LocalRegistry.build(upgrade=True)`, which
+upgrades the copied store and leaves the edition as it is; its seal records
+an edition at this schema whose `previous` is the earlier one. An edition at
+any other store schema is rebuilt from its sources with a matching release.
 
 ### Names inside one engine
 
@@ -460,7 +466,7 @@ statcatlib writes and reads version 4 only. statcatlib 0.21 and 0.22 also
 opened version 3, written by statcatlib 0.20 or earlier, for everything but
 search. statcatlib 0.23 refuses it: every edition holding one is at sdmxlib
 store schema 2.52, which sdmxlib 0.96 does not open, so such a product is
-ingested and sealed again.
+sealed again from its 2.52 edition, and the seal writes version 4.
 
 ### 4.2 Tables and languages
 

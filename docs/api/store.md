@@ -119,7 +119,11 @@ product.working_copy(
 
 Start the product's working copy on its live edition. The working copy starts
 with the live edition's rows, so a seal records the next edition of the
-product. A product has one working copy at a time, and one writer.
+product. A product with no live edition at sdmxlib's store schema starts from
+its live edition at an earlier schema sdmxlib upgrades (2.52 or 2.53): the
+copy of its store is upgraded, and the seal records an edition at this schema
+beside the earlier one, which stays live for older readers
+([upgrading](../upgrading.md)). A product has one working copy at a time, and one writer.
 `working_copy()` raises `WorkingCopyExistsError` while one is unsealed, and
 `resume=True` reopens it. `kind` is `"data"` or `"structure"` (see
 [Structure products](#structure-products)); `None` takes the kind the product
@@ -664,7 +668,9 @@ Otherwise it rebuilds the index from the edition's rows: with the last
 `build_index` call on the same object, with the recorded options and the
 encoder given to `working_copy(embedding_model=)` in another process, or with
 the defaults when there was no call. A sealed edition's index holds exactly
-its rows. A new working copy starts with neither key.
+its rows. A new working copy starts with neither key, except one built on an
+edition at an earlier store schema, which keeps `index_options`, so its seal
+rebuilds the index with the options the product was indexed with.
 
 Each embedded row records `text_sha256`, the SHA-256 of the model name, the
 document prefix and the text. When `build_index` is called with `model_name`,

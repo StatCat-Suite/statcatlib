@@ -154,9 +154,15 @@ constants, `IncompatibleCatalogError`, `IncompatibleIndexError`, `Row` and
   `edition_kind(manifest)` reads the kind its `statcat` section names.
 - `structure_editions(full, catalog_root, *, product_id, batch)` lists the
   structure editions an edition's publish check is given: the other
-  structure products' live and embargoed editions (every structure
-  product's, for a data product), with each `batch` product's batch edition
-  in their place. `publish_check(edition_dir, *, product_id, structures,
+  structure products' live and embargoed editions at sdmxlib's store
+  `SCHEMA_VERSION` (every structure product's, for a data product), with
+  each `batch` product's batch edition in their place. An edition at another
+  schema is left out, since sdmxlib opens no store at another schema.
+- `base_entry(leaf) -> LeafEntry | None`: the live entry a new working copy
+  builds on, at sdmxlib's store `SCHEMA_VERSION`, else at the newest schema
+  in `sdmxlib.storage.schema.UPGRADABLE_FROM` (GH-180, sharded catalog spec
+  §9.2 step 2); the seal's fast-forward check (`_live_head`) takes the same
+  base. `publish_check(edition_dir, *, product_id, structures,
   partials=(), fingerprints=True)` runs `check_edition(at="publish",
   structures=..., extensions={"statcat": check_catalog}, fingerprints=...)`,
   passing `None` for an empty list, adds a `partials` finding for each of *partials* when *structures*
@@ -404,16 +410,21 @@ Imports only sdmxlib, so `inventory.py` can import it.
 - A product has one unsealed edition. `WorkingCopy._start` settles the
   journal, refuses a product recorded with another lifecycle
   (`InventoryRuleError`, `rule="lifecycle"`) or another kind
-  (`rule="kind"`), takes the live edition at
-  sdmxlib's store `SCHEMA_VERSION` as its base, and calls
-  `LocalRegistry.build(previous=)` or, with `resume=True`,
+  (`rule="kind"`), takes `base_entry` as its base, and calls
+  `LocalRegistry.build(previous=, upgrade=)`, with `upgrade=True` for a base
+  at an earlier schema, which upgrades the copied `metadata.duckdb` and
+  leaves the sealed edition as it is; or, with `resume=True`,
+  `_upgrade_unsealed` (`sdmxlib.storage.upgrade_schema` on the unsealed
+  store in place, for one statcatlib 0.22 left at 2.52) and then
   `LocalRegistry.build(resume=)`. An existing unsealed edition raises
   `WorkingCopyExistsError` without `resume`, and `resume` with none raises
   `FileNotFoundError`. A new edition whose store fails to open is discarded.
   It then writes `statcat._meta.product_kind`: a new edition takes the
   leaf's kind, the caller's, or `"data"`, and drops the `partial_of`,
   `fill_in_progress`, `index_options` and `index_built_from` keys carried
-  from the previous edition; a resumed one
+  from the previous edition, keeping `index_options` when the base is at an
+  earlier schema, so the seal rebuilds the index with the base's options;
+  a resumed one
   keeps the stored kind and refuses another (`rule="kind"`), after closing
   the registry.
 - `WorkingCopy.seal` runs these steps: settle the journal; run each check
@@ -570,7 +581,9 @@ Imports only sdmxlib, so `inventory.py` can import it.
   catalog's `sdmxlib.EditionEngine`.
 - `Product.working_copy` creates the edition directory through
   `LocalRegistry.build`, which copies the base edition's `metadata.duckdb`
-  and carries its `search/`; on a product's first edition `create_schema`
+  (upgrading the copy from an earlier store schema) and carries its
+  `search/`; resuming a working copy at an earlier schema upgrades its
+  `metadata.duckdb` in place; on a product's first edition `create_schema`
   creates the `statcat` schema and tables.
 - `put`, `put_concept` and `add_lineage` upsert rows in `statcat` tables. `add_language_alternates` inserts rows into `statcat.language_alternate` and keeps a pair already recorded. `bulk_load()` raises `wal_autocheckpoint` to 1GB; on exit of the outermost block it resets it to 16MB and runs `CHECKPOINT`. `transaction()` commits on clean exit and rolls back on exception.
 - `build_index()` writes LanceDB tables, `search/index.json` and, when a model is known, `search/embeddings.json`; it calls the embedding model in batches (256 by default, `STATCAT_EMBED_BATCH_SIZE` overrides) for the texts whose `text_sha256` has no stored vector, and logs the reused and encoded counts at INFO.
@@ -623,7 +636,10 @@ Imports only sdmxlib, so `inventory.py` can import it.
   publish check (and which checks skip the fingerprint recompute), batch
   and journal repair: `tests/test_structure_products.py`. Partials in data products
   (`fill_dataflows`, `_meta.partial_of`, the pre-check, the publish check,
-  resume, batch and repair): `tests/test_partials.py`. Views:
+  resume, batch and repair): `tests/test_partials.py`. A product sealed at
+  store schema 2.52 re-sealed and resumed, over the checked-in catalog
+  statcatlib 0.22 sealed (`tests/fixtures/v252_catalog.tar.xz`, built by
+  `tools/make_v252_fixture.py`): `tests/test_reseal_252.py`. Views:
   `tests/test_edition_view.py`. Embedding reuse:
   `tests/test_embedding_reuse.py`.
 - Label lookup: `tests/test_labels.py` (the types and errors),

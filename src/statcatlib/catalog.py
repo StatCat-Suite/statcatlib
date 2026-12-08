@@ -1190,7 +1190,11 @@ class Product:
 
         It settles the product's seal journal first (the journal rule, in
         `statcatlib.store.working_copy`), so an edition a crash left sealed
-        and unrecorded is recorded before the new one picks its base.
+        and unrecorded is recorded before the new one picks its base. A
+        product with no live edition at sdmxlib's store schema builds on its
+        live edition at a schema sdmxlib upgrades, through an upgraded copy
+        of its store (`statcatlib.store.working_copy.base_entry`); a resumed
+        working copy at such a schema is upgraded in place.
 
         Args:
             kind: ``data``, or ``structure`` for a product of full artefacts
