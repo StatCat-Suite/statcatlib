@@ -3,7 +3,8 @@
 `CatalogAdmin` makes the operational changes to a catalog's Inventory: it
 rolls a product back, releases or cancels an embargoed edition, turns the
 embargo on and off, records the catalog's description, moves `CURRENT`
-forward, and prunes old editions. It runs on a catalog directory and on a
+forward, supersedes the live editions at an old store schema, and prunes old
+editions. It runs on a catalog directory and on a
 catalog in object storage, except `prune`, which runs on local disk only.
 `CatalogAdmin.create` creates a catalog in object storage
 ([Creating a catalog](#creating-a-catalog)).
@@ -45,6 +46,7 @@ change would have landed on.
 | `cancel(product, edition, *, reason)` | An embargoed edition `withdrawn` | `withdraw` |
 | `set_embargo(*, on, reason)` | The catalog's embargo setting | `embargo-change` |
 | `describe(description, *, reason)` | The catalog's description | `describe` |
+| `supersede_schema(schema_version, *, reason, dry_run=True)` | Each product's live edition at an old store schema `superseded`; see [Ending a schema rollout](#ending-a-schema-rollout) | `release` |
 | `prune(*, older_than, reason, dry_run=True)` | Old `superseded` and `withdrawn` editions retired, on local disk only; see [Pruning old editions](#pruning-old-editions) | `retire` |
 
 `admin.editions(product)` lists the product's editions in every state, each
@@ -195,6 +197,42 @@ editions, and the description never stores them.
 `statcatlib.bundle.description_to_json` and `description_from_json` convert
 the fields; `description_from_json` ignores keys it does not know.
 
+### Ending a schema rollout
+
+```python
+report = admin.supersede_schema("2.52", reason="jdoe: end the 2.52 rollout")  # a dry run
+report.superseded, report.refused
+
+admin.supersede_schema("2.52", reason="jdoe: end the 2.52 rollout", dry_run=False)
+```
+
+After an sdmxlib release moves the store schema, each product sealed again
+has two live editions, one at each schema, so readers of both statcatlib
+releases keep a head ([upgrading to 0.23.0](../upgrading.md)). The release job
+and `prune` retire only `superseded` and `withdrawn` editions, so the old
+schema's editions stay until they are superseded. `supersede_schema` moves
+each product's live edition at the old schema to `superseded`, in one
+Inventory version with `event.kind` `release` that records the reason. The
+editions then retire after the retention window: the release job's
+`retire_after` in object storage, `prune` on a laptop. GC deletes their files
+after that.
+
+A product whose only live edition is at the old schema is refused, so no
+reader at the new schema loses its head. The refusal is reported in
+`report.refused`, keyed `<product>/<edition>`, with sdmxlib's message; its
+edition stays live, and every other product is still written. Seal that
+product again and run the call once more. `report.superseded` lists each
+edition superseded, and `report.seq` the version written, or `None` when
+nothing was superseded. A product with no live edition at the old schema is
+left out of the report. `dry_run=True` is the default, and writes nothing.
+The current store schema (`sdmxlib.storage.schema.SCHEMA_VERSION`) raises
+`ValueError`.
+
+Run it once every reader runs at the new schema and the old reader image's
+rollback window has closed. `rollback` acts on the live edition at the
+current schema, so after the supersede it cannot make an old-schema edition
+live again, and a reader still at the old schema finds no live edition.
+
 ## Catalogs in object storage
 
 ```python
@@ -300,6 +338,7 @@ statcat admin release URL PRODUCT EDITION --reason TEXT
 statcat admin cancel URL PRODUCT EDITION --reason TEXT
 statcat admin rollback URL PRODUCT [--to EDITION] [--if-live EDITION] --reason TEXT
 statcat admin embargo URL on|off --reason TEXT
+statcat admin supersede-schema URL SCHEMA_VERSION --reason TEXT [--dry-run]
 ```
 
 `URL` is a catalog directory or `az://<container>[/<prefix>]`. An `az://`
@@ -320,6 +359,19 @@ schema, the time it entered its state and its `release_at`. Each change prints
 the Inventory version it wrote. `embargo on` holds every automatic release; an
 explicit `statcat admin release` still releases.
 
+`supersede-schema` runs
+[`supersede_schema`](#ending-a-schema-rollout). It prints
+`supersede <product>/<edition>` for each edition superseded,
+`REFUSED <product>/<edition>: <reason>` for each refused, and a summary with
+the Inventory version written. `--dry-run` prints the same lines and writes
+nothing. It exits 1 when an edition was refused, after writing the others, so a
+script sees the products still to seal again:
+
+```bash
+statcat admin supersede-schema az://catalogs/stc 2.52 --reason "jdoe: end the 2.52 rollout" --dry-run
+statcat admin supersede-schema az://catalogs/stc 2.52 --reason "jdoe: end the 2.52 rollout"
+```
+
 `create` takes an `az://` URL only and runs
 [`CatalogAdmin.create`](#creating-a-catalog); a directory exits 2, since
 `Catalog.create(path)` creates a local catalog. Standard output holds the new
@@ -338,7 +390,7 @@ error. It exits 2 for a store other than Azure Blob Storage.
 | Exit code | Meaning |
 | --- | --- |
 | 0 | The change was written, the catalog was created, `CURRENT` moved or was current, or the editions were listed |
-| 1 | The change or the creation was refused, the catalog cannot be read, or a store or credential failed; each prints as `ERROR <message>`. `editions` of a product the catalog does not record exits 1 too |
+| 1 | The change or the creation was refused, the catalog cannot be read, or a store or credential failed; each prints as `ERROR <message>`. `editions` of a product the catalog does not record exits 1 too, and so does `supersede-schema` when it refused an edition or was given the current store schema |
 | 2 | Usage: a missing or blank `--reason`, a bad `URL`, `s3://`, no `AZURE_STORAGE_ACCOUNT_NAME`, a refused variable, or a missing `blob` extra |
 
 ## Pruning old editions
