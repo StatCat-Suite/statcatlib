@@ -329,7 +329,7 @@ Each edition's `metadata.duckdb` holds two schema owners:
   `quality_annotation`, `provenance`, `variable`, `feature_type`, `author`,
   `dimension_name`, `catalog_theme_taxonomy`, `lineage`, `language_alternate`,
   `_meta`
-- **`sdmx` schema** — SDMX structural tables owned by sdmxlib (schema 2.54).
+- **`sdmx` schema** — SDMX structural tables owned by sdmxlib (schema 2.55).
   Catalogue spine (`artefact`, `localized_text`, `annotation`,
   `annotation_text`, `artefact_ref`, `fetch_scope`); item tables (`code`,
   `concept`, `category`, `agency`, `organisation_contact`, `data_provider`,
@@ -451,7 +451,8 @@ Inventory and seals editions:
   `pending/` registration the head does not record as `embargoed`, after its
   checks in order: `pending-document`, `too-old`, `manifest`, `canonical-form`,
   `files` (`verify_remote` over every tier), `lifecycle` (`fold_lifecycle`),
-  `kind`, `chain`, `final`, and for an edition with no binding `references`
+  `kind`, `chain`, `final` (skipped when the compared edition records another
+  `canonical_form`), and for an edition with no binding `references`
   (`check_edition(at="receive", remote=, structures=)` on a pulled copy). Two
   passing registrations of one product, `previous` and schema are each refused
   (`pending-fork`), an embargoed entry a new one corrects is withdrawn
@@ -485,7 +486,9 @@ Inventory and seals editions:
   full artefact with no home differs from another data product's copy live
   after the version), item 8 `publish-order` (a data edition entering live
   matches only an embargoed home edition). The rules compare editions of
-  different products only. They read an incoming edition's artefacts through
+  different products only, and an entry with entries at its own canonical form
+  only (`canonical_form_at`: form 1 below store schema 2.55; a data edition whose
+  home holds a URN only at another form is refused under item 4, GH-185). They read an incoming edition's artefacts through
   the writer's `ManifestArtefacts` (manifest SHA-256 checked, cached by edition
   and SHA), and every other entry's from its leaf entry when filled, else from
   its manifest (`cross_product._records`); a partial with no `partial_of` is skipped. Stale data editions
@@ -499,10 +502,14 @@ Inventory and seals editions:
 - **Seal steps.** `WorkingCopy.seal(checks=())` settles the journal; runs
   the checks against `wc.view()`, on a structure working copy
   `bundle.structure_content` (a dataflow, binding or partial), and on a data
-  working copy `unvouched_partials` (a fill that stopped before its record,
-  or a partial cut outside `fill_dataflows` that would carry the previous
-  manifest's `partial_of`); a finding raises `SealCheckError` and leaves the
-  working copy open; raises `NonFastForwardError` when its base is no
+  working copy `recut_partials` (each partial whose `partial_of` the previous
+  edition, or a resumed 0.23 fill, recorded at another canonical form gets one
+  recomputed against the structure editions at this form, merged into
+  `_meta.partial_of`; a partial none bears out is a finding, GH-185) and
+  `unvouched_partials` (a fill that stopped before its record, or a partial
+  cut outside `fill_dataflows` that would carry the previous manifest's
+  `partial_of`); a finding raises `SealCheckError` and leaves the working copy
+  open; raises `NonFastForwardError` when its base is no
   longer the live edition; runs the cross-product pre-check
   (`_cross_precheck`: the rules over a provisional leaf, the working copy's
   artefacts fingerprinted from its store by `StoreArtefacts`; skipped when
@@ -878,7 +885,7 @@ stating it.
 - **HTTP**: `httpx`
 - **SDMX dependency**: `sdmxlib` (ingest, store, query, editions and the Inventory; the domain model takes only `InternationalString`).
   Every suite library is pre-1.0, so a minor bump may break: `pyproject.toml`
-  caps each suite dependency below its next minor (`sdmxlib>=0.96.2,<0.97`),
+  caps each suite dependency below its next minor (`sdmxlib>=0.100.1,<0.101`),
   and the PR that adopts a new minor raises the cap (GH-67).
 - **Testing**: `pytest`
 - the `ruff.toml` file will NEVER be changed to fix a linting error. If a fix can't be made ask the user to change it.

@@ -5,6 +5,105 @@ statcatlib is pre-1.0, so a minor version may break; the
 [CHANGELOG](https://github.com/StatCat-Suite/statcatlib/blob/main/CHANGELOG.md)
 lists every change.
 
+## 0.24.0: sdmxlib 0.100.1, store schema 2.55 and canonical form 2
+
+statcatlib requires `sdmxlib>=0.100.1,<0.101`. sdmxlib 0.100 moves the store
+schema from 2.54 to 2.55, so every edition is sealed again with this release,
+by the same path as the 0.23.0 upgrade below: a working copy starts from the
+product's live 2.54 edition and upgrades its copy, with no sources. sdmxlib
+0.100.1 also records every fingerprint at canonical form `"2"`, where 0.96
+recorded form `"1"`
+([sdmxlib GH-663](https://github.com/StatCat-Suite/sdmxlib/issues/663)). A
+component's representation now sits under `"local_representation"` in the
+canonical text, so the structure and content fingerprints of every edition
+holding a data structure change. The `statcat` schema, the `statcat` section
+format, search index format 4 and the Inventory format, 1.2, do not change.
+
+### Stored data
+
+**Fingerprints at different forms are never compared.** A 2.54 edition at
+form 1 and its 2.55 edition at form 2 stay live side by side until the 2.54
+entries are superseded, and each is compared with editions at its own form
+only:
+
+- The cross-product rules compare a data edition with the structure editions
+  at its form. A 2.55 data edition whose structure home holds a URN only at
+  2.54 is refused under `full-artefacts`, naming both forms.
+  `statcat verify-catalog` and `statcat doctor` list a stale edition against
+  the home editions at its form.
+- The release job's `final` rule passes a final product's 2.55 edition built
+  on its 2.54 edition without comparing their content fingerprints, and
+  compares the product's later editions with the 2.55 one.
+
+**Seal the structure products again before the data products.** sdmxlib
+0.100.1 carries no form 1 `partial_of` into a form 2 manifest. A data working
+copy built on a 2.54 edition therefore recomputes each partial's `partial_of`
+when it seals: it finds the codelist the partial is cut from in the structure
+editions at form 2, and records that codelist's fingerprint. A partial with
+no such codelist is a `SealCheckError` naming the URN, and the working copy
+stays open; seal its structure product again, then seal the working copy.
+`Catalog.seal` seals a batch's structure products first, so one batch of
+every product works:
+
+```python
+import statcatlib as sc
+
+admin = sc.CatalogAdmin.open(path)
+with sc.Catalog.create(path, exist_ok=True) as cat:
+    working_copies = [
+        cat.product(product_id).working_copy(lifecycle=admin.lifecycle(product_id), embedding_model=model)
+        for product_id in admin.products()
+    ]
+    outcomes = cat.seal(working_copies)
+```
+
+A working copy statcatlib 0.23 left unsealed resumes with
+`working_copy(resume=True)`. Its store is upgraded in place, and the cuts its
+fills recorded at form 1 are recomputed at its seal the same way.
+
+**Upgrade order.**
+
+1. Upgrade the release job and every producer that runs `statcat upload`.
+   This release's job folds a 2.55 edition and refuses one at form 1
+   (`canonical-form`); statcatlib 0.23's job refuses a 2.55 edition.
+2. Seal every product again, structure products before data products, and
+   release the new editions. On a server, upload the structure editions
+   before the data editions, or in the same release job run. Each product
+   then has a live edition at 2.54 and one at 2.55.
+3. Upgrade the readers (`EmbargoReader` services and the pods). A reader
+   upgraded before its product is sealed again finds no live edition.
+4. Once every reader runs 0.24 and the old pod image's rollback window has
+   closed, supersede the 2.54 entries:
+
+   ```bash
+   statcat admin supersede-schema az://catalogs/stc 2.54 --reason "jdoe: end the 2.54 rollout" --dry-run
+   statcat admin supersede-schema az://catalogs/stc 2.54 --reason "jdoe: end the 2.54 rollout"
+   ```
+
+### Code beside statcatlib
+
+statcatlib's own calls change with sdmxlib 0.100's rename of a component's
+`representation` keyword. Code that calls sdmxlib beside statcatlib meets
+these changes, which sdmxlib's
+[upgrading page](https://statcat-suite.github.io/sdmxlib/upgrading/) lists in
+full:
+
+- A `Dimension`, `Attribute`, `Measure` or `MetadataAttribute` takes its own
+  representation as `local_representation=`
+  ([sdmxlib GH-622](https://github.com/StatCat-Suite/sdmxlib/issues/622)).
+  `representation` is a read-only property that falls back to the concept's
+  core representation. A `TimeDimension` and a `MeasureDimension` keep
+  `representation`.
+- `sl.from_dict` refuses a key that names no field, so a config that says
+  `"representation"` for a component raises `TypeError`.
+- `check_edition(expect=)` given an edition at another canonical form gives
+  one `expect` finding naming both forms. A republish compared with
+  `expect=` needs an earlier edition at form 2.
+- A spine overwrite from another `source_registry` warns with
+  `sl.SdmxWarning` in place of `RuntimeWarning`.
+- `sdmxlib.formats.sdmx_json_1_0` is removed; write an availability
+  constraint as SDMX-JSON 2.0 or SDMX-ML.
+
 ## 0.23.1: sdmxlib 0.96.2 and the supersede of an old store schema
 
 statcatlib requires `sdmxlib>=0.96.2,<0.97`. sdmxlib 0.96.2 adds

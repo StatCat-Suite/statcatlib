@@ -3,11 +3,12 @@
 ## Overview
 
 `tools/` holds four stdlib-only Python scripts that `just ci` runs as gates,
-and one script that builds a test fixture. Each gate prints its findings and
+and two scripts that build test fixtures. Each gate prints its findings and
 exits 0 by default, and exits 1 on any finding under `--check`. The justfile
 runs each one as `uv run python tools/<script> --check`, and the `check`
 recipe runs all four with `lint`, `checkfmt` and `typecheck`.
-`make_v252_fixture.py` runs by hand and is no gate.
+`make_v252_fixture.py` and `make_v254_fixture.py` run by hand and are no
+gates.
 
 ## Interface
 
@@ -56,6 +57,16 @@ recipe runs all four with `lint`, `checkfmt` and `typecheck`.
   copy), and structure products `structure-geo` (codelist `S:CL_REGION`) and
   `structure-dsd` (a data structure whose dimension takes it). It imports
   statcatlib and is not stdlib-only.
+- `make_v254_fixture.py` (GH-185): writes `tests/fixtures/v254_catalog.tar.xz`,
+  a CODR catalog at store schema 2.54 and canonical form 1, for
+  `tests/test_reseal_254.py`. It runs the same way under statcatlib 0.23.1,
+  the last release on sdmxlib 0.96: `env -u VIRTUAL_ENV uv run --no-project
+  --isolated --with "statcatlib==0.23.1" python -I
+  /path/to/tools/make_v254_fixture.py`. The catalog holds the three CODR
+  structure products, data product `table-a` (partials recording a
+  `partial_of` at form 1) and data product `table-b` (an unsealed working copy
+  filled under 0.23.1), all from `statcatlib.testing` at seed 3. It imports
+  statcatlib and is not stdlib-only.
 
 ## Invariants
 
@@ -86,8 +97,9 @@ recipe runs all four with `lint`, `checkfmt` and `typecheck`.
 ## Side Effects
 
 - `count_any.py --write` overwrites `tools/any_baseline.txt`. No justfile recipe
-  passes `--write`. `make_v252_fixture.py` builds the catalog in a temporary
-  directory and replaces `tests/fixtures/v252_catalog.tar.xz`. No other script
+  passes `--write`. `make_v252_fixture.py` and `make_v254_fixture.py` build the
+  catalog in a temporary directory and replace their archive in
+  `tests/fixtures/`. No other script
   writes a file.
 - `check_docstrings.py` runs `uv run pydoclint` as a subprocess, which may sync
   the uv environment.
