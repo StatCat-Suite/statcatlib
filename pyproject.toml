@@ -108,7 +108,7 @@ exclude_lines = [
 dev = [
     "azure-identity>=1",
     "lancedb>=0.39",
-    "mkdocs-material>=9.7.6",
+    "mkdocs-material>=9.8.3",
     "mkdocstrings[python]>=1.0.3",
     # The JSON-order test of a LocalisedString label imports it; at runtime
     # msgspec arrives through sdmxlib (docs/design/label-lookup.md, LL-D10).
@@ -125,7 +125,7 @@ dev = [
     "pytest-httpx>=0.35",
     "pytest-xdist>=3.8",
     "rich>=15.0",
-    "ruff>=0.17.6,<0.18",
+    "ruff>=0.17.8,<0.18",
     "sentence-transformers>=3.0",
     "typer>=0.15",
     "watchfiles>=1.1.1",
