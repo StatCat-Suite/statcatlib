@@ -5,6 +5,20 @@ statcatlib is pre-1.0, so a minor version may break; the
 [CHANGELOG](https://github.com/StatCat-Suite/statcatlib/blob/main/CHANGELOG.md)
 lists every change.
 
+## 0.24.1: sdmxlib 0.100.3 and the canonical form in each leaf entry
+
+statcatlib requires `sdmxlib>=0.100.3,<0.101`. Every leaf entry statcatlib
+records carries `canonical_form`, copied from its manifest
+([GH-193](https://github.com/StatCat-Suite/statcatlib/issues/193)). The
+cross-product rules read an entry's form from that field, and from its store
+schema for an entry written before this release, as 0.24.0 did. An edition
+sealed by sdmxlib 0.100.0 records form `"1"` at store schema 2.55 in its
+manifest, so the rules now compare its entry with the form 1 editions.
+`statcat verify-catalog` reports a filled `canonical_form` that differs from
+the manifest's. The Inventory format stays 1.2: the field is optional, and
+statcatlib 0.24.0 reads an Inventory that holds it. The `statcat` schema, the
+`statcat` section format and search index format 4 do not change.
+
 ## 0.24.0: sdmxlib 0.100.1, store schema 2.55 and canonical form 2
 
 statcatlib requires `sdmxlib>=0.100.1,<0.101`. sdmxlib 0.100 moves the store

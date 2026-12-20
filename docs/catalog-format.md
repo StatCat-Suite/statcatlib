@@ -59,11 +59,14 @@ not repeated here.
   neither field, and the next root links it the same way.
 - Every leaf entry a statcatlib of this format records carries `dataflows`,
   its manifest's binding URNs sorted and without duplicates, `pull_bytes`,
-  the size of its `required`-tier files, and `artefacts`, its manifest's
-  artefact records. statcatlib 0.17 fills `artefacts` for data and structure
-  editions; 0.14 to 0.16 filled it for structure editions only. An entry
-  without the fields is read from its manifest, and `statcat verify-catalog`
-  checks each filled field against the manifest.
+  the size of its `required`-tier files, `artefacts`, its manifest's
+  artefact records, and `canonical_form`, its manifest's canonical form.
+  statcatlib 0.17 fills `artefacts` for data and structure editions; 0.14 to
+  0.16 filled it for structure editions only. statcatlib fills
+  `canonical_form` from sdmxlib 0.100.3 on. An entry without the fields is
+  read from its manifest; the cross-product rules take the canonical form of
+  an entry without `canonical_form` from its store schema. `statcat
+  verify-catalog` checks each filled field against the manifest.
 - `created_at` is at least the base version's plus 1 ms, and a writer refuses
   a base version more than 5 minutes ahead of its clock. A writer of this
   format takes no catalog lock, so it refuses a `catalog.json` at format 2.x.

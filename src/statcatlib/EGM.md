@@ -399,7 +399,8 @@ re-exported from `statcatlib`. `statcat release` runs it.
   no `canonical-form` check), and its release
   supersedes nothing (GH-180, sharded catalog spec §9.2). `_record_stable` records per product in id order
   (`_record`: `fold_lifecycle` on the evolving leaf, sdmxlib's `record(embargo=True)`
-  with `recorded_routing(routing_fields(manifest))`, `supersede_pending` for each
+  with `recorded_routing(routing_fields(manifest))`, which carries the manifest's
+  `canonical_form`, `supersede_pending` for each
   embargoed entry with its `previous` and schema), runs `drop_until_stable`, refuses
   every registration of a dropped product, and refuses with `references` a product
   whose check was given a fold edition that is refused, until a pass refuses none.
@@ -719,7 +720,8 @@ creates no macro, so it runs on a read-only connection.
   batch=500, seed=0) -> Root` writes `catalog.json` and one `try_commit` per
   `batch` products, with no manifest behind them, so no rule runs. The leaves
   come from sdmxlib's `record`, with hashed ids, one dataflow URN, `pull_bytes`
-  13,131,776 and, with `artefacts=True`, 10 artefact records. Commits start at
+  13,131,776, sdmxlib's `CANONICAL_FORM` and, with `artefacts=True`, 10
+  artefact records. Commits start at
   a fixed time and step one millisecond, so a seed writes the same bytes for a
   given actor and statcatlib version. A catalog with a `catalog.json` raises
   `FileExistsError`. `bench/inventory_read.py` (GH-98) drives it.
