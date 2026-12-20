@@ -413,19 +413,22 @@ def _statcatlib_version_tag() -> str:
 def _infer_embedding_dim(model: EmbeddingModel | None, dataset_rows: list[SearchRow]) -> int | None:
     """Best-effort embedding-dim probe.
 
-    Prefer asking the encoder directly via the SentenceTransformers
-    convention (``get_sentence_embedding_dimension()``); fall back to
-    measuring the first encoded row when present. Returns ``None`` when
-    no model was attached (BM25-only build) or when no embedding got
-    produced (empty corpus).
+    Ask the encoder first, through the SentenceTransformers methods:
+    ``get_embedding_dimension()``, then ``get_sentence_embedding_dimension()``.
+    sentence-transformers 3.0 has only the second name; 6.x has both and
+    raises a ``FutureWarning`` from the second, so the first name is tried
+    first. Without an answer from the encoder, measure the first encoded
+    row. Returns ``None`` when no model was attached (BM25-only build) or
+    when no embedding got produced (empty corpus).
     """
     if model is not None:
-        getter: object = getattr(model, "get_sentence_embedding_dimension", None)
-        if callable(getter):
-            with contextlib.suppress(Exception):
-                value = getter()
-                if isinstance(value, int) and value > 0:
-                    return value
+        for name in ("get_embedding_dimension", "get_sentence_embedding_dimension"):
+            getter: object = getattr(model, name, None)
+            if callable(getter):
+                with contextlib.suppress(Exception):
+                    value = getter()
+                    if isinstance(value, int) and value > 0:
+                        return value
     for row in dataset_rows:
         embedding = row.get("embedding")
         if embedding is not None:

@@ -26,7 +26,11 @@ from sdmxlib.model.istring import InternationalString
 
 import statcatlib as sc
 from statcatlib.sources.sdmx import ingest_sdmx
-from statcatlib.store.store import SEARCH_CONTEXT_ANNOTATION_TYPE, SEARCH_EXCLUDE_ANNOTATION_TYPE
+from statcatlib.store.store import (
+    SEARCH_CONTEXT_ANNOTATION_TYPE,
+    SEARCH_EXCLUDE_ANNOTATION_TYPE,
+    _infer_embedding_dim,
+)
 from tests.conftest import ScratchStore, concept_of, cursor_of, open_scratch
 
 pytestmark = pytest.mark.integration
@@ -142,6 +146,65 @@ def _stub_model():
             return self.DIM
 
     return _Stub()
+
+
+class _NewNameModel:
+    """sentence-transformers 6.x name only."""
+
+    def encode(self, text):
+        pytest.fail("the probe must not encode")
+
+    def get_embedding_dimension(self) -> int:
+        return 16
+
+
+class _OldNameModel:
+    """sentence-transformers 3.0 name only."""
+
+    def encode(self, text):
+        pytest.fail("the probe must not encode")
+
+    def get_sentence_embedding_dimension(self) -> int:
+        return 24
+
+
+class _BothNamesModel:
+    """sentence-transformers 6.x, where the old name is deprecated."""
+
+    def __init__(self) -> None:
+        self.old_name_calls = 0
+
+    def encode(self, text):
+        pytest.fail("the probe must not encode")
+
+    def get_embedding_dimension(self) -> int:
+        return 32
+
+    def get_sentence_embedding_dimension(self) -> int:
+        self.old_name_calls += 1
+        warnings.warn("use get_embedding_dimension", FutureWarning, stacklevel=2)
+        return 64
+
+
+class TestInferEmbeddingDim:
+    """GH-190: the probe asks for the dimension under both method names."""
+
+    def test_new_name_only(self) -> None:
+        assert _infer_embedding_dim(_NewNameModel(), []) == 16
+
+    def test_old_name_only(self) -> None:
+        assert _infer_embedding_dim(_OldNameModel(), []) == 24
+
+    def test_new_name_wins_when_both_exist(self) -> None:
+        model = _BothNamesModel()
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            assert _infer_embedding_dim(model, []) == 32
+        assert model.old_name_calls == 0
+
+    def test_no_model_measures_first_row(self) -> None:
+        rows = [{"embedding": [0.0, 1.0, 0.0]}]
+        assert _infer_embedding_dim(None, rows) == 3  # pyrefly: ignore[bad-argument-type]
 
 
 class TestMaxCodesWarning:
