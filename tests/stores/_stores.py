@@ -49,7 +49,7 @@ from unittest import mock
 from urllib.parse import urlsplit
 
 import attrs
-import httpx
+import httpx2
 import pytest
 import sdmxlib as sl
 from attrs import field, frozen
@@ -152,8 +152,8 @@ def start() -> Running:
     deadline = time.monotonic() + 120
     while True:
         try:
-            httpx.get(running.base, timeout=2)
-        except httpx.TransportError:
+            httpx2.get(running.base, timeout=2)
+        except httpx2.TransportError:
             if time.monotonic() > deadline:
                 stop(running)
                 raise
@@ -199,7 +199,7 @@ def _create_container(running: Running) -> None:
     """Create `CONTAINER` under a SharedKey signature, since `obstore` cannot create one."""
     url = f"{running.endpoint}/{CONTAINER}"
     query = {"restype": "container"}
-    response = httpx.put(url, params=query, headers=_shared_key("PUT", url, query))
+    response = httpx2.put(url, params=query, headers=_shared_key("PUT", url, query))
     response.raise_for_status()
 
 
@@ -436,7 +436,7 @@ class KeyedRest(AzureBlobRest):
     """
 
     @override
-    def _send(self, path: str) -> httpx.Response:
+    def _send(self, path: str) -> httpx2.Response:
         url = self._url(path)
         return self._client.head(url, headers=_shared_key("HEAD", url))
 
@@ -481,7 +481,7 @@ def release_job(location: BlobLocation, *, clock: Callable[[], datetime] | None 
     """A release job over *location*: Azurite's digest read, a `FakeListing` that passes, and *clock* or this machine's.
 
     Azurite has no role assignment, so the listing is a fake; `tests/test_access_listing.py`
-    runs `AzureReaderListing` against `pytest-httpx`.
+    runs `AzureReaderListing` against `HttpMock`.
     """
     storage = BlobInventoryStorage(location, actor="release", clock=clock or (lambda: datetime.now(UTC)))
     with KeyedRest(location) as rest:

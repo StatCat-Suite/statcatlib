@@ -138,7 +138,7 @@ Private helpers that tests and later commands rely on:
   option wins over the table in `statcatlib.store.store.ASYMMETRIC_MODEL_PREFIXES`.
 - `_load_encoder(model_name, device)` — returns an `EmbeddingModel`
   (the Protocol in `../store/store.py`).
-- `_hush_encoder_logs()` — lowers the `httpx`, `huggingface_hub`,
+- `_hush_encoder_logs()` — lowers the `httpx2`, `huggingface_hub`,
   `transformers` and `sentence_transformers` loggers, adds the
   `.*unauthenticated.*` warnings filter, and calls
   `transformers.logging.set_verbosity_error()` and

@@ -267,7 +267,7 @@ inside a process.
 
 ## Real-account checklist
 
-Azurite and `pytest-httpx` test the code, and neither proves how real Azure behaves, so
+Azurite and the tests' mocked HTTP transport test the code, and neither proves how real Azure behaves, so
 the owner runs this list against a real storage account. It ran on 2026-11-10 against
 statcatlib 0.16.2: nine items passed, and the private-endpoint half of item 2 did not run.
 Item 9 ran again on 2026-11-12 with artefact records in the leaves, and GH-134 holds the

@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
 from typing import TYPE_CHECKING, override
 
-import httpx
+import httpx2
 import msgspec
 import obstore
 import pytest
@@ -26,7 +26,6 @@ from obstore.exceptions import (
     UnauthenticatedError,
 )
 from obstore.store import AzureStore, MemoryStore, S3Store
-from pytest_httpx import HTTPXMock
 from sdmxlib.edition import MANIFEST_NAME, ManifestError
 from sdmxlib.inventory import (
     CATALOG_NAME,
@@ -64,6 +63,7 @@ from statcatlib.store.inventory import (
     LocalInventoryStorage,
     current_is_older,
 )
+from tests._http_mock import HttpMock
 from tests.stores._stores import ReadingOps
 from tests.stores._stores import RecordingOps as RefusingOps
 
@@ -600,8 +600,8 @@ def _azure(**kwargs) -> AzureStore:
     return AzureStore("catalogs", prefix="stc", account_name="acct", **kwargs)
 
 
-def _on_azure_clock(httpx_mock: HTTPXMock, **headers: str) -> BlobInventoryStorage:
-    httpx_mock.add_response(method="HEAD", url="https://acct.blob.core.windows.net", status_code=400, headers=headers)
+def _on_azure_clock(http_mock: HttpMock, **headers: str) -> BlobInventoryStorage:
+    http_mock.add_response(method="HEAD", url="https://acct.blob.core.windows.net", status_code=400, headers=headers)
     return BlobInventoryStorage(BlobLocation(_URI, _azure()), actor="tests")
 
 
@@ -610,36 +610,36 @@ def _http_date(when: datetime) -> str:
 
 
 class TestClock:
-    def test_a_clock_within_the_bound_takes_the_storage_time(self, httpx_mock: HTTPXMock) -> None:
+    def test_a_clock_within_the_bound_takes_the_storage_time(self, http_mock: HttpMock) -> None:
         sent = datetime.now(UTC).replace(microsecond=0)
-        storage = _on_azure_clock(httpx_mock, Date=_http_date(sent))
+        storage = _on_azure_clock(http_mock, Date=_http_date(sent))
         assert storage.now() == sent
 
-    def test_this_machine_ahead_over_the_bound_refuses_and_names_both_times(self, httpx_mock: HTTPXMock) -> None:
+    def test_this_machine_ahead_over_the_bound_refuses_and_names_both_times(self, http_mock: HttpMock) -> None:
         sent = datetime.now(UTC).replace(microsecond=0) - MAX_CLOCK_SKEW - timedelta(seconds=5)
-        storage = _on_azure_clock(httpx_mock, Date=_http_date(sent))
+        storage = _on_azure_clock(http_mock, Date=_http_date(sent))
         with pytest.raises(sc.InventoryWriteRefusedError, match=sent.isoformat().replace("+", r"\+")) as raised:
             storage.now()
         assert "this machine's clock reads" in str(raised.value)
 
-    def test_this_machine_behind_passes(self, httpx_mock: HTTPXMock) -> None:
+    def test_this_machine_behind_passes(self, http_mock: HttpMock) -> None:
         sent = datetime.now(UTC).replace(microsecond=0) + timedelta(hours=1)
-        storage = _on_azure_clock(httpx_mock, Date=_http_date(sent))
+        storage = _on_azure_clock(http_mock, Date=_http_date(sent))
         assert storage.now() == sent
 
-    def test_a_missing_date_refuses(self, httpx_mock: HTTPXMock) -> None:
-        storage = _on_azure_clock(httpx_mock)
+    def test_a_missing_date_refuses(self, http_mock: HttpMock) -> None:
+        storage = _on_azure_clock(http_mock)
         with pytest.raises(sc.InventoryWriteRefusedError, match="no readable Date"):
             storage.now()
 
     @pytest.mark.parametrize("value", ["yesterday", "Thu, 05 Nov 2026 12:00:00 -0000"])
-    def test_a_malformed_date_refuses(self, httpx_mock: HTTPXMock, value: str) -> None:
-        storage = _on_azure_clock(httpx_mock, Date=value)
+    def test_a_malformed_date_refuses(self, http_mock: HttpMock, value: str) -> None:
+        storage = _on_azure_clock(http_mock, Date=value)
         with pytest.raises(sc.InventoryWriteRefusedError, match="no readable Date"):
             storage.now()
 
-    def test_a_failed_request_refuses(self, httpx_mock: HTTPXMock) -> None:
-        httpx_mock.add_exception(httpx.ConnectError("no route"))
+    def test_a_failed_request_refuses(self, http_mock: HttpMock) -> None:
+        http_mock.add_exception(httpx2.ConnectError("no route"))
         storage = BlobInventoryStorage(BlobLocation(_URI, _azure()), actor="tests")
         with pytest.raises(sc.InventoryWriteRefusedError, match="no route"):
             storage.now()
@@ -653,26 +653,26 @@ class TestClock:
         storage = BlobInventoryStorage(BlobLocation(_URI, _azure()), actor="tests", clock=lambda: _NOW)
         assert storage.now() == _NOW
 
-    def test_a_try_commit_sends_one_head(self, httpx_mock: HTTPXMock) -> None:
+    def test_a_try_commit_sends_one_head(self, http_mock: HttpMock) -> None:
         sent = datetime.now(UTC).replace(microsecond=0)
         storage = BlobInventoryStorage(BlobLocation(_URI, _azure(), ops=_ObjectOps(MemoryStore())), actor="tests")
         writer = InventoryWriter(storage)
         writer.write_catalog_json()
-        httpx_mock.add_response(method="HEAD", headers={"Date": _http_date(sent)})
+        http_mock.add_response(method="HEAD", headers={"Date": _http_date(sent)})
 
         root = writer.try_commit(None, {"a": _leaf("a", 1)}, kind="seal", reason="first")
 
-        assert len(httpx_mock.get_requests()) == 1
+        assert len(http_mock.get_requests()) == 1
         assert root.created_at == sent
 
-    def test_a_clock_refusal_writes_nothing(self, httpx_mock: HTTPXMock) -> None:
+    def test_a_clock_refusal_writes_nothing(self, http_mock: HttpMock) -> None:
         ops = RecordingOps(MemoryStore())
         storage = BlobInventoryStorage(BlobLocation(_URI, _azure(), ops=ops), actor="tests")
         writer = InventoryWriter(storage)
         writer.write_catalog_json()
         ops.puts.clear()
         sent = datetime.now(UTC) - timedelta(hours=1)
-        httpx_mock.add_response(method="HEAD", headers={"Date": _http_date(sent)})
+        http_mock.add_response(method="HEAD", headers={"Date": _http_date(sent)})
 
         with pytest.raises(sc.InventoryWriteRefusedError):
             writer.try_commit(None, {"a": _leaf("a", 1)}, kind="seal", reason="first")

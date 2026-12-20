@@ -2,7 +2,7 @@
 
 ``az://`` builds an `AzureStore` that sends no request: every store call goes to
 the `MemoryStore` of a `ReleaseCatalog`, the listing and the digest read are the
-fakes of `tests/_fakes.py`, and the storage clock is the test's. `pytest-httpx`
+fakes of `tests/_fakes.py`, and the storage clock is the test's. `HttpMock`
 is active in every test, so a request to any real host fails the test.
 """
 
@@ -20,7 +20,6 @@ import msgspec
 import pytest
 from azure.core.exceptions import ClientAuthenticationError
 from obstore.store import AzureStore, MemoryStore
-from pytest_httpx import HTTPXMock
 from sdmxlib.inventory import CATALOG_NAME
 from typer.testing import CliRunner
 
@@ -28,6 +27,7 @@ from statcatlib.access import ARM_SCOPE, AzureReaderListing
 from statcatlib.cli import app
 from statcatlib.store.blob import BlobInventoryStorage, BlobLocation, BlobStoreError
 from tests._fakes import ACCOUNT, SENTINEL, RecordingRest, grant
+from tests._http_mock import HttpMock
 from tests._release import PODS, RELEASE_JOB, ReleaseCatalog
 
 if TYPE_CHECKING:
@@ -101,9 +101,9 @@ class _Built:
 
 
 @pytest.fixture(autouse=True)
-def _offline(httpx_mock: HTTPXMock) -> None:
-    """`pytest-httpx` answers every HTTP request in this module, and fails one it was given no answer for."""
-    del httpx_mock
+def _offline(http_mock: HttpMock) -> None:
+    """`HttpMock` answers every HTTP request in this module, and fails one it was given no answer for."""
+    del http_mock
 
 
 @pytest.fixture
@@ -113,7 +113,7 @@ def built() -> _Built:
 
 @pytest.fixture
 def unclocked(monkeypatch: pytest.MonkeyPatch, built: _Built) -> ReleaseCatalog:
-    """A catalog ``az://catalogs/stc`` reaches, whose storage clock is the ``HEAD`` that `pytest-httpx` answers."""
+    """A catalog ``az://catalogs/stc`` reaches, whose storage clock is the ``HEAD`` that `HttpMock` answers."""
     refused = {name.lower() for name in _REFUSED}
     for name in [name for name in os.environ if name.startswith("AZURE_") and name.lower() in refused]:
         monkeypatch.delenv(name)
@@ -334,11 +334,11 @@ class TestExit1:
         assert cat.ops.called("put") == []
 
     def test_a_clock_ahead_of_the_storage_clock_exits_1(
-        self, unclocked: ReleaseCatalog, config: Path, httpx_mock: HTTPXMock
+        self, unclocked: ReleaseCatalog, config: Path, http_mock: HttpMock
     ) -> None:
         unclocked.upload("p")
         behind = format_datetime(datetime.now(UTC) - timedelta(minutes=5), usegmt=True)
-        httpx_mock.add_response(method="HEAD", url="https://acct.blob.core.windows.net", headers={"Date": behind})
+        http_mock.add_response(method="HEAD", url="https://acct.blob.core.windows.net", headers={"Date": behind})
 
         result = _release("az://catalogs/stc", "--config", str(config))
 
@@ -347,7 +347,7 @@ class TestExit1:
         assert [line["event"] for line in _lines(result)] == ["step.failed"]
         assert _lines(result)[0]["at"] is None
         assert unclocked.ops.called("put") == []
-        assert len(httpx_mock.get_requests()) == 1
+        assert len(http_mock.get_requests()) == 1
 
     def test_a_credential_error_exits_1(
         self, cat: ReleaseCatalog, config: Path, monkeypatch: pytest.MonkeyPatch

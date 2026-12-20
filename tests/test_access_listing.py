@@ -1,15 +1,14 @@
-"""`AzureReaderListing` against `pytest-httpx`, and `check_access`: the release job's access precondition (Phase 5 D8).
+"""`AzureReaderListing` against `HttpMock`, and `check_access`: the release job's access precondition (Phase 5 D8).
 
-Every request here is answered by `pytest-httpx`, which fails a request it was
+Every request here is answered by `HttpMock`, which fails a request it was
 given no answer for, so no test reaches Azure Resource Manager. The real-account
 check of 2026-11-12 (design handoff row 6a) proved the listing on Azure.
 """
 
 from __future__ import annotations
 
-import httpx
+import httpx2
 import pytest
-from pytest_httpx import HTTPXMock
 
 from statcatlib import access
 from statcatlib.access import (
@@ -22,6 +21,7 @@ from statcatlib.access import (
     check_access,
     reads_blobs,
 )
+from tests._http_mock import HttpMock
 
 pytestmark = pytest.mark.unit
 
@@ -80,10 +80,10 @@ def _assignment(
     }
 
 
-def _define(httpx_mock: HTTPXMock, *roles: str) -> None:
+def _define(http_mock: HttpMock, *roles: str) -> None:
     for role in roles:
         name, permissions = _DEFINITIONS[role]
-        httpx_mock.add_response(
+        http_mock.add_response(
             url=f"{_ARM}{_ACCOUNT}/{_AUTH}/roleDefinitions/{role}?api-version=2022-04-01",
             json={"properties": {"roleName": name, "permissions": permissions}},
         )
@@ -111,9 +111,9 @@ _SIX = [
 
 
 class TestTheListing:
-    def test_it_lists_at_the_container_scope_and_keeps_the_inherited_assignments(self, httpx_mock: HTTPXMock) -> None:
-        httpx_mock.add_response(url=_LIST, json={"value": _SIX})
-        _define(httpx_mock, _SUB_OWNER, _READER, _CONTRIBUTOR, _OWNER_DATA, _CUSTOM_READ)
+    def test_it_lists_at_the_container_scope_and_keeps_the_inherited_assignments(self, http_mock: HttpMock) -> None:
+        http_mock.add_response(url=_LIST, json={"value": _SIX})
+        _define(http_mock, _SUB_OWNER, _READER, _CONTRIBUTOR, _OWNER_DATA, _CUSTOM_READ)
 
         report = _listing().readers()
 
@@ -127,64 +127,64 @@ class TestTheListing:
             ("preview", "lake reader", _CONTAINER),
         }
         assert len(report.grants) == 5
-        requests = httpx_mock.get_requests()
+        requests = http_mock.get_requests()
         assert all(request.headers["authorization"] == "Bearer arm-token" for request in requests)
         assert all(request.url.host == "management.azure.com" for request in requests)
         assert requests[0].url.params["$filter"] == "atScope()"
 
-    def test_a_group_is_one_principal_and_its_members_are_not_read(self, httpx_mock: HTTPXMock) -> None:
-        httpx_mock.add_response(url=_LIST, json={"value": [_assignment("g", "analysts", _READER, _RG, kind="Group")]})
-        _define(httpx_mock, _READER)
+    def test_a_group_is_one_principal_and_its_members_are_not_read(self, http_mock: HttpMock) -> None:
+        http_mock.add_response(url=_LIST, json={"value": [_assignment("g", "analysts", _READER, _RG, kind="Group")]})
+        _define(http_mock, _READER)
 
         [grant] = _listing().readers().grants
 
         assert (grant.principal_id, grant.principal_type) == ("analysts", "Group")
-        assert len(httpx_mock.get_requests()) == 2
+        assert len(http_mock.get_requests()) == 2
 
-    def test_every_next_link_is_followed(self, httpx_mock: HTTPXMock) -> None:
+    def test_every_next_link_is_followed(self, http_mock: HttpMock) -> None:
         second = f"{_ARM}{_CONTAINER}/{_AUTH}/roleAssignments?api-version=2022-04-01&$skiptoken=abc"
-        httpx_mock.add_response(url=_LIST, json={"value": _SIX[:2], "nextLink": second})
-        httpx_mock.add_response(url=second, json={"value": _SIX[2:4], "nextLink": None})
-        _define(httpx_mock, _SUB_OWNER, _READER, _CONTRIBUTOR)
+        http_mock.add_response(url=_LIST, json={"value": _SIX[:2], "nextLink": second})
+        http_mock.add_response(url=second, json={"value": _SIX[2:4], "nextLink": None})
+        _define(http_mock, _SUB_OWNER, _READER, _CONTRIBUTOR)
 
         report = _listing().readers()
 
         assert len(report.assignment_ids) == 4
         assert {g.principal_id for g in report.grants} == {"analysts", "release", "pods"}
 
-    def test_a_next_link_on_another_host_is_refused_and_gets_no_token(self, httpx_mock: HTTPXMock) -> None:
-        httpx_mock.add_response(url=_LIST, json={"value": [], "nextLink": "https://example.org/next"})
+    def test_a_next_link_on_another_host_is_refused_and_gets_no_token(self, http_mock: HttpMock) -> None:
+        http_mock.add_response(url=_LIST, json={"value": [], "nextLink": "https://example.org/next"})
 
         with pytest.raises(AccessListingError, match=r"leaves https://management\.azure\.com"):
             _listing().readers()
 
-        assert len(httpx_mock.get_requests()) == 1
+        assert len(http_mock.get_requests()) == 1
 
-    def test_each_role_definition_is_read_once_at_the_account_scope(self, httpx_mock: HTTPXMock) -> None:
+    def test_each_role_definition_is_read_once_at_the_account_scope(self, http_mock: HttpMock) -> None:
         both = [_assignment("a", "pods", _READER, _ACCOUNT), _assignment("b", "search", _READER.upper(), _CONTAINER)]
-        httpx_mock.add_response(url=_LIST, json={"value": both})
-        _define(httpx_mock, _READER)
+        http_mock.add_response(url=_LIST, json={"value": both})
+        _define(http_mock, _READER)
 
         report = _listing().readers()
 
         assert {g.principal_id for g in report.grants} == {"pods", "search"}
-        definitions = [r for r in httpx_mock.get_requests() if "roleDefinitions" in r.url.path]
+        definitions = [r for r in http_mock.get_requests() if "roleDefinitions" in r.url.path]
         assert [r.url.path for r in definitions] == [f"{_ACCOUNT}/{_AUTH}/roleDefinitions/{_READER}"]
 
-    def test_scopes_are_listed_too_and_an_assignment_seen_twice_counts_once(self, httpx_mock: HTTPXMock) -> None:
+    def test_scopes_are_listed_too_and_an_assignment_seen_twice_counts_once(self, http_mock: HttpMock) -> None:
         at_sub = f"{_ARM}{_SUB}/{_AUTH}/roleAssignments?{_QUERY}"
-        httpx_mock.add_response(url=_LIST, json={"value": _SIX[2:4]})
-        httpx_mock.add_response(url=at_sub, json={"value": [_SIX[0], _SIX[2]]})
-        _define(httpx_mock, _SUB_OWNER, _CONTRIBUTOR, _READER)
+        http_mock.add_response(url=_LIST, json={"value": _SIX[2:4]})
+        http_mock.add_response(url=at_sub, json={"value": [_SIX[0], _SIX[2]]})
+        _define(http_mock, _SUB_OWNER, _CONTRIBUTOR, _READER)
 
         report = _listing(scopes=(_SUB,)).readers()
 
         assert len(report.assignment_ids) == 3
         assert [g.principal_id for g in report.grants] == ["release", "pods"]
 
-    def test_a_custom_role_with_a_not_data_action_over_blobs_is_no_reader(self, httpx_mock: HTTPXMock) -> None:
-        httpx_mock.add_response(url=_LIST, json={"value": [_assignment("q", "worker", _CUSTOM_NOT, _ACCOUNT)]})
-        _define(httpx_mock, _CUSTOM_NOT)
+    def test_a_custom_role_with_a_not_data_action_over_blobs_is_no_reader(self, http_mock: HttpMock) -> None:
+        http_mock.add_response(url=_LIST, json={"value": [_assignment("q", "worker", _CUSTOM_NOT, _ACCOUNT)]})
+        _define(http_mock, _CUSTOM_NOT)
 
         report = _listing().readers()
 
@@ -194,40 +194,40 @@ class TestTheListing:
 
 class TestFailures:
     @pytest.mark.parametrize("status", [429, 500, 503])
-    def test_a_throttled_or_failed_request_is_retried_three_times(self, httpx_mock: HTTPXMock, status: int) -> None:
+    def test_a_throttled_or_failed_request_is_retried_three_times(self, http_mock: HttpMock, status: int) -> None:
         for _ in range(3):
-            httpx_mock.add_response(url=_LIST, status_code=status)
-        httpx_mock.add_response(url=_LIST, json={"value": []})
+            http_mock.add_response(url=_LIST, status_code=status)
+        http_mock.add_response(url=_LIST, json={"value": []})
 
         assert _listing().readers() == ReaderReport(frozenset(), ())
-        assert len(httpx_mock.get_requests()) == 4
+        assert len(http_mock.get_requests()) == 4
 
-    def test_a_failure_that_persists_fails_the_listing(self, httpx_mock: HTTPXMock) -> None:
+    def test_a_failure_that_persists_fails_the_listing(self, http_mock: HttpMock) -> None:
         for _ in range(4):
-            httpx_mock.add_response(url=_LIST, status_code=503)
+            http_mock.add_response(url=_LIST, status_code=503)
 
         with pytest.raises(AccessListingError, match="HTTP 503"):
             _listing().readers()
 
-    def test_a_403_fails_at_once_and_names_the_role(self, httpx_mock: HTTPXMock) -> None:
-        httpx_mock.add_response(url=_LIST, status_code=403)
+    def test_a_403_fails_at_once_and_names_the_role(self, http_mock: HttpMock) -> None:
+        http_mock.add_response(url=_LIST, status_code=403)
 
         with pytest.raises(AccessListingError, match=r"HTTP 403.*roleAssignments/read"):
             _listing().readers()
 
-        assert len(httpx_mock.get_requests()) == 1
+        assert len(http_mock.get_requests()) == 1
 
-    def test_a_role_definition_that_cannot_be_read_fails_the_listing(self, httpx_mock: HTTPXMock) -> None:
-        httpx_mock.add_response(url=_LIST, json={"value": _SIX[:1]})
-        httpx_mock.add_response(
+    def test_a_role_definition_that_cannot_be_read_fails_the_listing(self, http_mock: HttpMock) -> None:
+        http_mock.add_response(url=_LIST, json={"value": _SIX[:1]})
+        http_mock.add_response(
             url=f"{_ARM}{_ACCOUNT}/{_AUTH}/roleDefinitions/{_SUB_OWNER}?api-version=2022-04-01", status_code=404
         )
 
         with pytest.raises(AccessListingError, match=f"the role definition {_SUB_OWNER}: HTTP 404"):
             _listing().readers()
 
-    def test_a_transport_failure_fails_the_listing(self, httpx_mock: HTTPXMock) -> None:
-        httpx_mock.add_exception(httpx.ConnectTimeout("timed out"), url=_LIST)
+    def test_a_transport_failure_fails_the_listing(self, http_mock: HttpMock) -> None:
+        http_mock.add_exception(httpx2.ConnectTimeout("timed out"), url=_LIST)
 
         with pytest.raises(AccessListingError, match="ConnectTimeout"):
             _listing().readers()
@@ -243,15 +243,15 @@ class TestFailures:
         ids=["no value", "an item that is no object", "no roleDefinitionId", "no object"],
     )
     def test_an_answer_that_is_not_the_documented_json_fails_the_listing(
-        self, httpx_mock: HTTPXMock, body: object
+        self, http_mock: HttpMock, body: object
     ) -> None:
-        httpx_mock.add_response(url=_LIST, json=body)
+        http_mock.add_response(url=_LIST, json=body)
 
         with pytest.raises(AccessListingError):
             _listing().readers()
 
-    def test_a_body_that_is_not_json_fails_the_listing(self, httpx_mock: HTTPXMock) -> None:
-        httpx_mock.add_response(url=_LIST, text="<html>")
+    def test_a_body_that_is_not_json_fails_the_listing(self, http_mock: HttpMock) -> None:
+        http_mock.add_response(url=_LIST, text="<html>")
 
         with pytest.raises(AccessListingError, match="not JSON"):
             _listing().readers()

@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING, Any
 
 import msgspec
 import pytest
-from pytest_httpx import HTTPXMock
 from sdmxlib.edition import CANONICAL_FORM
 from sdmxlib.inventory import CATALOG_NAME, LiveInventory, PartialRecord, decode_catalog, encode, root_path
 
@@ -22,6 +21,7 @@ from statcatlib import release
 from statcatlib.jobs import _EVENT_ATTRIBUTE
 from statcatlib.release import ReleaseJob, ReleaseReport
 from statcatlib.store.blob import BlobStoreError
+from tests._http_mock import HttpMock
 from tests._release import ReleaseCatalog, artefact
 
 if TYPE_CHECKING:
@@ -36,9 +36,9 @@ _CODELIST = "urn:sdmx:org.sdmx.infomodel.codelist.Codelist=T:CL_GEO(1.0)"
 
 
 @pytest.fixture(autouse=True)
-def _offline(httpx_mock: HTTPXMock) -> None:
-    """`pytest-httpx` answers every HTTP request in this module, and fails one it was given no answer for."""
-    del httpx_mock
+def _offline(http_mock: HttpMock) -> None:
+    """`HttpMock` answers every HTTP request in this module, and fails one it was given no answer for."""
+    del http_mock
 
 
 @pytest.fixture

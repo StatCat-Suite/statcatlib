@@ -91,7 +91,7 @@ Public in their modules, not re-exported by the package:
   `obs(flow: SdmxUrn[Dataflow], /) -> ObsQuery`. `sdmxlib.RestRegistry` and
   `sdmxlib.LocalRegistry` both satisfy it.
 - `ckan.CkanClient(base_url, *, timeout=30.0)` is a context manager over an
-  `httpx.Client`. `package_search(*, organization=None, subject=None, rows=100, start=0)`
+  `httpx2.Client`. `package_search(*, organization=None, subject=None, rows=100, start=0)`
   returns raw package dicts, paging 100 rows per request until `rows` results
   are collected or the portal's `count` is reached. With no filters the query
   is `*:*`. `alternate_languages(dataset_type="dataset")` returns the
@@ -101,7 +101,7 @@ Public in their modules, not re-exported by the package:
   returns a select field's choices as a `ConceptScheme` at
   `choice_scheme_uri`, each choice a `Concept` whose notation is its code, or
   `None`. Both read one schema, fetched once per client; any other HTTP
-  failure raises `httpx.HTTPStatusError`. `close()` closes the HTTP client.
+  failure raises `httpx2.HTTPStatusError`. `close()` closes the HTTP client.
 - `ckan.choice_scheme_uri(base_url, field_name, dataset_type="dataset") -> str`
   is `{base_url}/scheming/{dataset_type}/{field_name}`.
 
@@ -189,7 +189,7 @@ Internal helpers that tests import directly:
   the working copy's `LocalRegistry`, and upserts the dataset row.
 - `ingest_ckan` and `CkanClient` make HTTP GET requests to
   `<base_url>/api/3/action/package_search`. `CkanClient._get` raises
-  `httpx.HTTPStatusError` on an HTTP error, `TypeError` when the body is not a
+  `httpx2.HTTPStatusError` on an HTTP error, `TypeError` when the body is not a
   JSON object, and `RuntimeError` when CKAN reports `success: false`.
   `ingest_ckan` upserts its datasets with `store.put()` outside a
   `bulk_load()` block.

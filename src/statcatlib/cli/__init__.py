@@ -233,7 +233,7 @@ def _resolve_prefixes(
 
 def _hush_encoder_logs() -> None:
     """Silence the noisy encoder/runtime libraries before they emit anything."""
-    for noisy in ("httpx", "huggingface_hub", "transformers", "sentence_transformers"):
+    for noisy in ("httpx2", "huggingface_hub", "transformers", "sentence_transformers"):
         logging.getLogger(noisy).setLevel(logging.CRITICAL)
     warnings.filterwarnings("ignore", message=".*unauthenticated.*")
     try:

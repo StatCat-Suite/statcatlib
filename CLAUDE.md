@@ -473,7 +473,7 @@ Inventory and seals editions:
   own object id, and the listing holds every sentinel assignment.
   `AzureReaderListing` lists the assignments at the container scope with
   `$filter=atScope()` and reads each role definition at the storage account,
-  through `httpx` under a two-action custom role; it reads no directory object.
+  through `httpx2` under a two-action custom role; it reads no directory object.
   A listing error, a missing sentinel and an outsider each skip the release
   step and leave the fold and retirement to run.
 - **The cross-product rules.** `commit` runs `InventoryWriter.refusals`
@@ -883,7 +883,7 @@ stating it.
 - **Storage**: `duckdb`
 - **Object storage**: `obstore` and `azure-identity` (optional, `statcatlib[blob]`, imported inside functions in `store/blob.py`, `upload.py` and `cli/`)
 - **Search**: `lancedb` (optional, BM25 FTS via Tantivy + ANN vector index)
-- **HTTP**: `httpx`
+- **HTTP**: `httpx2`, Pydantic's fork of httpx 0.28.1, as sdmxlib uses (GH-188). Tests answer its requests with `HttpMock` (`tests/_http_mock.py`, the `http_mock` fixture).
 - **SDMX dependency**: `sdmxlib` (ingest, store, query, editions and the Inventory; the domain model takes only `InternationalString`).
   Every suite library is pre-1.0, so a minor bump may break: `pyproject.toml`
   caps each suite dependency below its next minor (`sdmxlib>=0.100.3,<0.101`),
