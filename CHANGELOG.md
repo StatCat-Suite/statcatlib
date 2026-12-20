@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.24.0] - 2026-12-20
+
+### Breaking Changes
+
+- **deps**: Require sdmxlib>=0.100.1,<0.101 and store schema 2.55 (GH-185)
+
+### Bug Fixes
+
+- **release**: Skip the final rule across canonical forms (GH-185)
+- **cross-product**: Compare fingerprints at one canonical form only (GH-185)
+- **seal**: Recompute partial_of for partials cut at canonical form 1 (GH-185)
+
+### Documentation
+
+- Describe the upgrade to sdmxlib 0.100.1, store schema 2.55 and canonical form 2 (GH-185)
+
 ## [0.23.1] - 2026-12-08
 
 statcatlib requires `sdmxlib>=0.96.2,<0.97`. `CatalogAdmin.supersede_schema`
