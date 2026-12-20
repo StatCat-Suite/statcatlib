@@ -119,7 +119,7 @@ dev = [
     # uncapped checker's next release would change what `just ci` reports
     # without a commit. A bump goes in its own PR, with its findings fixed.
     "pydoclint>=0.12.0,<0.13",
-    "pyrefly>=1.5.2,<1.6",
+    "pyrefly>=1.5.3,<1.6",
     "pytest>=9.0.3",
     "pytest-cov>=7.1.0",
     "pytest-httpx>=0.35",
