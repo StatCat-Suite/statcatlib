@@ -34,9 +34,11 @@ edition's release, and `homeless_partials` lists each such partial for
 ``statcat doctor``.
 
 Fingerprints at different canonical forms are never compared (sdmxlib's
-``docs/edition.md``). An entry's form follows from its store schema
-(`canonical_form_at`): statcatlib 0.23 and earlier sealed every store schema
-up to 2.54 at form ``"1"``, and 0.24 seals 2.55 at form ``"2"``. Each rule
+``docs/edition.md``). An entry's form is its ``canonical_form``, which
+statcatlib writes from sdmxlib 0.100.3 on (`canonical_form_of`). An entry
+written earlier has no ``canonical_form``, and its form follows from its store
+schema (`canonical_form_at`): statcatlib 0.23 and earlier sealed every store
+schema up to 2.54 at form ``"1"``, and 0.24 seals 2.55 at form ``"2"``. Each rule
 compares an entry with the entries at its own form only. A data edition
 whose URN has a structure home only at another form is refused under item 4
 with that reason, and `stale_editions` and `cited_structures` skip such a
@@ -79,6 +81,7 @@ __all__ = [
     "StaleEdition",
     "StoreArtefacts",
     "canonical_form_at",
+    "canonical_form_of",
     "cited_structures",
     "homeless_partials",
     "incoming",
@@ -111,8 +114,8 @@ def canonical_form_at(schema_version: str) -> str:
 
     statcatlib 0.23 and earlier ran sdmxlib 0.96 or earlier, which sealed
     store schemas up to 2.54 at form ``"1"``. statcatlib 0.24 runs sdmxlib
-    0.100.1, which seals 2.55 at form ``"2"``. A leaf entry records the
-    schema and no form, so the rules read the form from the schema.
+    0.100.1, which seals 2.55 at form ``"2"``. `canonical_form_of` falls
+    back on this rule for a leaf entry written with no ``canonical_form``.
 
     Args:
         schema_version: A leaf entry's ``schema_version``.
@@ -126,6 +129,27 @@ def canonical_form_at(schema_version: str) -> str:
     except ValueError:
         return CANONICAL_FORM
     return "1" if parsed < _FORM_2_FROM else CANONICAL_FORM
+
+
+def canonical_form_of(entry: LeafEntry) -> str:
+    """The canonical form of an entry's fingerprints: its ``canonical_form``, else the form of its store schema.
+
+    statcatlib writes ``canonical_form`` into every entry from sdmxlib 0.100.3
+    on, copied from the manifest, so it holds the form the manifest records
+    where that differs from the schema rule: an edition sealed by sdmxlib
+    0.100.0 records form ``"1"`` at store schema 2.55. An entry
+    written earlier has no ``canonical_form``, and `canonical_form_at` reads
+    its form from ``schema_version``.
+
+    Args:
+        entry: A leaf entry.
+
+    Returns:
+        The entry's ``canonical_form`` when it is set, else
+        ``canonical_form_at(entry.schema_version)``.
+    """
+    form = entry.canonical_form
+    return form if isinstance(form, str) else canonical_form_at(entry.schema_version)
 
 
 @frozen
@@ -163,7 +187,7 @@ class _Held:
     @property
     def form(self) -> str:
         """The canonical form of `fingerprint`."""
-        return canonical_form_at(self.entry.schema_version)
+        return canonical_form_of(self.entry)
 
 
 class ManifestArtefacts:
@@ -414,7 +438,7 @@ class _Rules:
         """Item 4 against the structure home, then item 8 for an entry entering ``live``."""
         what = f"the partial {urn}, cut from {_short(fingerprint)}," if partial else f"{urn} ({_short(fingerprint)})"
         incoming_one = (product_id, entry.edition_id)
-        form = canonical_form_at(entry.schema_version)
+        form = canonical_form_of(entry)
         others = [h for h in homes if h.form != form]
         homes = [h for h in homes if h.form == form]
         if others and not homes:
@@ -459,7 +483,7 @@ class _Rules:
         """Item 4 for a full artefact with no structure home, entering ``live``."""
         if entry.state != "live":
             return None
-        form = canonical_form_at(entry.schema_version)
+        form = canonical_form_of(entry)
         others = [
             h
             for h in self._no_home_copies().get(urn, ())
@@ -567,7 +591,7 @@ def stale_editions(full: FullInventory | None, artefacts: Artefacts) -> list[Sta
     homes = _homes(_active(planned, "structure"), artefacts)
     found: list[StaleEdition] = []
     for product_id, entry in _active(planned, "data"):
-        form = canonical_form_at(entry.schema_version)
+        form = canonical_form_of(entry)
         for urn, held in sorted(_records(product_id, entry, artefacts, incoming=False).items()):
             holders = [h for h in homes.get(urn, ()) if h.form == form]
             fingerprint = held.partial_of if held.partial_of is not None else held.fingerprint
@@ -656,7 +680,7 @@ def cited_structures(full: FullInventory | None, artefacts: Artefacts) -> set[tu
     planned = dict(full.leaves())
     cuts: set[tuple[str, str, str]] = set()
     for product_id, entry in _active(planned, "data"):
-        form = canonical_form_at(entry.schema_version)
+        form = canonical_form_of(entry)
         cuts |= {
             (form, urn, held.partial_of)
             for urn, held in _records(product_id, entry, artefacts, incoming=False).items()
@@ -669,7 +693,7 @@ def cited_structures(full: FullInventory | None, artefacts: Artefacts) -> set[tu
         if leaf.kind != "structure":
             continue
         for entry in leaf.editions:
-            form = canonical_form_at(entry.schema_version)
+            form = canonical_form_of(entry)
             held = _records(product_id, entry, artefacts, incoming=False)
             if any(
                 (form, urn, record.fingerprint) in cuts for urn, record in held.items() if record.partial_of is None
