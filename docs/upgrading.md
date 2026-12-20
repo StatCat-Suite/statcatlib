@@ -5,7 +5,9 @@ statcatlib is pre-1.0, so a minor version may break; the
 [CHANGELOG](https://github.com/StatCat-Suite/statcatlib/blob/main/CHANGELOG.md)
 lists every change.
 
-## 0.25.0: httpx2 in place of httpx
+## 0.25.0: httpx2 in place of httpx, and the canonical form in each leaf entry
+
+### httpx2 in place of httpx
 
 statcatlib requires `httpx2>=2.16.0` in place of `httpx>=0.28`
 ([GH-188](https://github.com/StatCat-Suite/statcatlib/issues/188)), as
@@ -30,7 +32,7 @@ redacts the SAS signature in that logger's records, and `statcat
 build-index` lowers `httpx2` with the encoder libraries' loggers. A handler
 or filter configured for the `httpx` logger configures `httpx2` instead.
 
-## 0.24.1: sdmxlib 0.100.3 and the canonical form in each leaf entry
+### sdmxlib 0.100.3 and the canonical form in each leaf entry
 
 statcatlib requires `sdmxlib>=0.100.3,<0.101`. Every leaf entry statcatlib
 records carries `canonical_form`, copied from its manifest
