@@ -105,7 +105,7 @@ def store(tmp_path_factory: pytest.TempPathFactory) -> ScratchStore:
         id="DSD",
         maintainer="TEST",
         name=sc.InternationalString(en="D"),
-        dimensions=[Dimension(id="GEO", concept=concept_of("GEO"), representation=geo)],
+        dimensions=[Dimension(id="GEO", concept=concept_of("GEO"), local_representation=geo)],
     )
     registry = InMemoryRegistry()
     for obj in (geo, dsd, Dataflow(id="DF", maintainer="TEST", name=sc.InternationalString(en="F"), structure=dsd)):

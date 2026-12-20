@@ -69,8 +69,8 @@ def _make_registry_with_big_geo() -> tuple[InMemoryRegistry, str]:
         maintainer="TEST",
         name=_i("Test DSD"),
         dimensions=[
-            Dimension(id="GEO", concept=concept_of("GEO"), representation=geo_cl),
-            Dimension(id="FREQ", concept=concept_of("FREQ"), representation=freq_cl),
+            Dimension(id="GEO", concept=concept_of("GEO"), local_representation=geo_cl),
+            Dimension(id="FREQ", concept=concept_of("FREQ"), local_representation=freq_cl),
         ],
     )
     flow = Dataflow(
@@ -124,7 +124,7 @@ def _make_registry_with_concepts() -> InMemoryRegistry:
         id="DSD_CONCEPT",
         maintainer="TEST",
         name=_i("Concept Test DSD"),
-        dimensions=[Dimension(id="FREQ", concept=concept_of("FREQ"), representation=cl)],
+        dimensions=[Dimension(id="FREQ", concept=concept_of("FREQ"), local_representation=cl)],
     )
     flow = Dataflow(
         id="DF_CONCEPT",

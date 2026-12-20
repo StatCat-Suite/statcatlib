@@ -61,8 +61,8 @@ def _registry() -> tuple[InMemoryRegistry, SdmxUrn[Dataflow]]:
         maintainer="TEST",
         name=_i("Observations"),
         dimensions=[
-            Dimension(id="GEO", concept=concept_of("GEO"), representation=geo),
-            Dimension(id="FREQ", concept=concept_of("FREQ"), representation=freq),
+            Dimension(id="GEO", concept=concept_of("GEO"), local_representation=geo),
+            Dimension(id="FREQ", concept=concept_of("FREQ"), local_representation=freq),
         ],
         time_dimension=TimeDimension(id="TIME_PERIOD", concept=concept_of("TIME_PERIOD")),
         measures=[Measure(id="OBS_VALUE", concept=concept_of("OBS_VALUE"))],

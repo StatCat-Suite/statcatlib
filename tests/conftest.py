@@ -416,7 +416,7 @@ GEO_DSD = sl.DataStructure(
     maintainer="T",
     version="1.0",
     name={"en": "by geography"},
-    dimensions=[sl.Dimension(id="GEO", concept=CONCEPTS.ref_to("GEO"), representation=sl.Ref.to(GEO))],
+    dimensions=[sl.Dimension(id="GEO", concept=CONCEPTS.ref_to("GEO"), local_representation=sl.Ref.to(GEO))],
     measures=[sl.Measure(id="OBS_VALUE", concept=CONCEPTS.ref_to("OBS_VALUE"))],
 )
 GEO_FLOW = sl.Dataflow(id="DF_GEO", maintainer="T", version="1.0", name={"en": "by geography"}, structure=GEO_DSD)
@@ -446,6 +446,17 @@ def unpack_v252(where: Path) -> Path:
     return where / "v252_catalog"
 
 
+#: A CODR catalog statcatlib 0.23.1 sealed at store schema 2.54, canonical form 1 (`tools/make_v254_fixture.py`).
+V254_ARCHIVE = Path(__file__).parent / "fixtures" / "v254_catalog.tar.xz"
+
+
+def unpack_v254(where: Path) -> Path:
+    """Unpack `V254_ARCHIVE` into *where*; the catalog directory."""
+    with tarfile.open(V254_ARCHIVE) as tar:
+        tar.extractall(where, filter="data")
+    return where / "v254_catalog"
+
+
 def sealed_data_edition(root: Path, *, product_id: str = "p") -> Path:
     """A data edition with one binding, one Parquet file and a search index, sealed in a catalog at *root*."""
     codelist = sl.Codelist(
@@ -459,7 +470,7 @@ def sealed_data_edition(root: Path, *, product_id: str = "p") -> Path:
         maintainer="T",
         version="1.0",
         name={"en": "d"},
-        dimensions=[sl.Dimension(id="FREQ", concept=scheme.ref_to("FREQ"), representation=sl.Ref.to(codelist))],
+        dimensions=[sl.Dimension(id="FREQ", concept=scheme.ref_to("FREQ"), local_representation=sl.Ref.to(codelist))],
     )
     flow = sl.Dataflow(id="DF_F", maintainer="T", version="1.0", name={"en": "f"}, structure=dsd)
     with sc.Catalog.create(root, exist_ok=True) as cat:

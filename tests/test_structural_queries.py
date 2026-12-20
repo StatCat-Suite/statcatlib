@@ -63,8 +63,8 @@ def _make_two_flow_registry() -> tuple[InMemoryRegistry, ScratchStore]:
         maintainer="TEST",
         name=_i("Exchange Rate DSD"),
         dimensions=[
-            Dimension(id="GEO", concept=concept_of("GEO"), representation=geo_cl),
-            Dimension(id="FREQ", concept=concept_of("FREQ"), representation=freq_a),
+            Dimension(id="GEO", concept=concept_of("GEO"), local_representation=geo_cl),
+            Dimension(id="FREQ", concept=concept_of("FREQ"), local_representation=freq_a),
         ],
     )
     dsd2 = DataStructure(
@@ -72,8 +72,8 @@ def _make_two_flow_registry() -> tuple[InMemoryRegistry, ScratchStore]:
         maintainer="TEST",
         name=_i("GDP DSD"),
         dimensions=[
-            Dimension(id="GEO", concept=concept_of("GEO"), representation=geo_cl),
-            Dimension(id="FREQ", concept=concept_of("FREQ"), representation=freq_q),
+            Dimension(id="GEO", concept=concept_of("GEO"), local_representation=geo_cl),
+            Dimension(id="FREQ", concept=concept_of("FREQ"), local_representation=freq_q),
         ],
     )
     flow1 = Dataflow(id="DF_EXR", maintainer="TEST", name=_i("Exchange Rate"), structure=dsd1)
@@ -321,7 +321,7 @@ class TestDatasetRelated:
             id="DSD_UNIQUE",
             maintainer="TEST",
             name=_i("Unique DSD"),
-            dimensions=[Dimension(id="DIM", concept=concept_of("DIM"), representation=unique_cl)],
+            dimensions=[Dimension(id="DIM", concept=concept_of("DIM"), local_representation=unique_cl)],
         )
         flow = Dataflow(id="DF_UNIQUE", maintainer="TEST", name=_i("Unique Flow"), structure=dsd)
         registry = InMemoryRegistry()

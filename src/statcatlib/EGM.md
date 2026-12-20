@@ -393,7 +393,10 @@ re-exported from `statcatlib`. `statcat release` runs it.
   `_refuse_forks` refuses passing registrations of one product, `previous` and
   schema (`pending-fork`). An edition at sdmxlib's store schema built on the
   product's live edition at an earlier one passes `chain`, forms its own fork
-  group, is compared with that edition when `final`, and its release
+  group, is compared with that edition when `final` and both manifests record one
+  `canonical_form` (an edition sealed again from a form 1 edition passes, GH-185;
+  `_manifest` reads the compared manifest through `_read_remote_manifest`, which runs
+  no `canonical-form` check), and its release
   supersedes nothing (GH-180, sharded catalog spec §9.2). `_record_stable` records per product in id order
   (`_record`: `fold_lifecycle` on the evolving leaf, sdmxlib's `record(embargo=True)`
   with `recorded_routing(routing_fields(manifest))`, `supersede_pending` for each

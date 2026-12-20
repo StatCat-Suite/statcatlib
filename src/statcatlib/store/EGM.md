@@ -171,7 +171,19 @@ constants, `IncompatibleCatalogError`, `IncompatibleIndexError`, `Row` and
 - `PARTIAL_OF_KEY` (`"partial_of"`) and `FILL_IN_PROGRESS_KEY`
   (`"fill_in_progress"`) name the `statcat._meta` keys of
   `fill_dataflows`; `recorded_cuts(cursor)` reads the first as a dict, and
-  `unvouched_partials(cursor, registry, previous)` is the data pre-check.
+  `unvouched_partials(cursor, registry, previous)` is the data pre-check,
+  which compares nothing with a previous manifest at another canonical form.
+  `EARLIER_FORM_CUTS_KEY` (`"partial_of_earlier_form"`) holds the cuts of a
+  resumed working copy whose store `_upgrade_unsealed` brought from a schema at
+  another canonical form. `recut_partials(cursor, registry, previous,
+  structures, *, live=())` recomputes, before `unvouched_partials`, the
+  `partial_of` of each partial cut at another form (the previous manifest's at
+  another form, and that key's) that `_meta.partial_of` does not name: the
+  structure editions at this form are searched for a codelist whose
+  `Codelist.partial` to the partial's codes gives the partial's fingerprint, a
+  live edition's first, and its fingerprint is merged into `_meta.partial_of`
+  (`WorkingCopy._recut`); a partial none bears out is a `partials` finding
+  (GH-185).
 - `INDEX_OPTIONS_KEY` (`"index_options"`) and `INDEX_BUILT_FROM_KEY`
   (`"index_built_from"`) name the `statcat._meta` keys of `build_index`
   (GH-108): its options as JSON, all but `embedding_model` and `progress`,
@@ -336,6 +348,12 @@ Imports only sdmxlib, so `inventory.py` can import it.
   release, and `doctor` warns.
 - `cited_structures(full, artefacts)`: the structure editions, any state, a
   live or embargoed data edition's `partial_of` cites (prune keeps them).
+- `canonical_form_at(schema_version)`: the canonical form an entry's
+  fingerprints are at, from its store schema: `"1"` below 2.55 (statcatlib
+  0.23 and earlier), else sdmxlib's `CANONICAL_FORM` (GH-185). Every rule,
+  `stale_editions` and `cited_structures` compare an entry with entries at its
+  own form only; item 4 refuses a data edition whose URN's home holds it only
+  at another form, naming both forms.
 - `ACTIVE` (`live`, `embargoed`), `CrossRule`.
 
 ### `scopes.py`
@@ -639,7 +657,10 @@ Imports only sdmxlib, so `inventory.py` can import it.
   resume, batch and repair): `tests/test_partials.py`. A product sealed at
   store schema 2.52 re-sealed and resumed, over the checked-in catalog
   statcatlib 0.22 sealed (`tests/fixtures/v252_catalog.tar.xz`, built by
-  `tools/make_v252_fixture.py`): `tests/test_reseal_252.py`. Views:
+  `tools/make_v252_fixture.py`): `tests/test_reseal_252.py`. A CODR catalog
+  sealed at 2.54 and canonical form 1 re-sealed, structure products first, with
+  each partial's `partial_of` recomputed at form 2 (`tests/fixtures/v254_catalog.tar.xz`,
+  `tools/make_v254_fixture.py`): `tests/test_reseal_254.py`. Views:
   `tests/test_edition_view.py`. Embedding reuse:
   `tests/test_embedding_reuse.py`.
 - Label lookup: `tests/test_labels.py` (the types and errors),

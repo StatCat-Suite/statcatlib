@@ -436,7 +436,16 @@ def _seal_each(
     structures = _seal_ready(writer, [wc for wc in batch if wc.kind == "structure"], checks, refused, batch=ids)
     checked = _check_structures(writer, structures, refused)
     fixed = _fixed(writer, checked)
-    data = _seal_ready(writer, [wc for wc in batch if wc.kind != "structure"], checks, refused, batch=ids, fixed=fixed)
+    given = {done.wc.product_id: writer.root / "products" / done.wc.product_id / done.wc.edition_id for done in checked}
+    data = _seal_ready(
+        writer,
+        [wc for wc in batch if wc.kind != "structure"],
+        checks,
+        refused,
+        batch=ids,
+        fixed=fixed,
+        structures=given,
+    )
     return [*checked, *_check_partials(writer, data, checked, refused)]
 
 
@@ -492,12 +501,18 @@ def _seal_ready(
     *,
     batch: frozenset[str],
     fixed: list[Planned] | None = None,
+    structures: Mapping[str, Path] | None = None,
 ) -> list[_BatchSealed]:
-    """Pre-check every working copy, run the cross-product pre-check on them together, then seal each that passed."""
+    """Pre-check every working copy, run the cross-product pre-check on them together, then seal each that passed.
+
+    *structures* are the batch's checked structure editions, by product, which
+    a data working copy's pre-check is given in place of their products'
+    recorded ones.
+    """
     ready: list[WorkingCopy] = []
     for wc in working_copies:
         try:
-            wc._precheck(checks, batch=batch)
+            wc._precheck(checks, batch=batch, structures=structures)
         except (SealCheckError, InventoryRuleError, InventoryContentionError, InventoryWriteRefusedError) as exc:
             refused[wc.product_id] = exc
         else:

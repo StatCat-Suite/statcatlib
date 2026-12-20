@@ -36,12 +36,12 @@ def _flow(wc: sc.WorkingCopy, statuses: list[str | None]) -> None:
         id="DSD_CONF",
         maintainer="TEST",
         name=InternationalString(en="DSD"),
-        dimensions=[sl.Dimension(id="GEO", concept=concept_of("GEO"), representation=geo)],
+        dimensions=[sl.Dimension(id="GEO", concept=concept_of("GEO"), local_representation=geo)],
         attributes=[
             sl.Attribute(
                 id="CONF_STATUS",
                 concept=concept_of("CONF_STATUS"),
-                representation=conf,
+                local_representation=conf,
                 attachment=sl.AttachmentLevel.OBSERVATION,
             )
         ],

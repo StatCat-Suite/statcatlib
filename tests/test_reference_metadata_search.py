@@ -48,10 +48,12 @@ def _catalog_with_refmeta(path: pathlib.Path) -> tuple[ScratchStore, sl.SdmxUrn[
             sl.MetadataAttribute(
                 id="DATA_QUALITY_TOPIC",
                 concept=concept_of("DATA_QUALITY_TOPIC"),
-                representation=sl.Facet(type=sl.DataType.XHTML),
+                local_representation=sl.Facet(type=sl.DataType.XHTML),
             ),
             sl.MetadataAttribute(
-                id="CATALOGUE_ID", concept=concept_of("CATALOGUE_ID"), representation=sl.Facet(type=sl.DataType.String)
+                id="CATALOGUE_ID",
+                concept=concept_of("CATALOGUE_ID"),
+                local_representation=sl.Facet(type=sl.DataType.String),
             ),
         ],
     )
@@ -120,7 +122,7 @@ def test_xhtml_section_is_down_converted_to_markdown(tmp_path: pathlib.Path) -> 
             sl.MetadataAttribute(
                 id="DATA_QUALITY_TOPIC",
                 concept=concept_of("DATA_QUALITY_TOPIC"),
-                representation=sl.Facet(type=sl.DataType.XHTML),
+                local_representation=sl.Facet(type=sl.DataType.XHTML),
             )
         ],
     )

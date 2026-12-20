@@ -147,7 +147,7 @@ def test_a_code_row_exists_for_each_tag_its_label_holds(tmp_path: Path) -> None:
         id="DSD",
         maintainer="TEST",
         name=sc.InternationalString(en="D"),
-        dimensions=[Dimension(id="GEO", concept=concept_of("GEO"), representation=geo)],
+        dimensions=[Dimension(id="GEO", concept=concept_of("GEO"), local_representation=geo)],
     )
     flow = Dataflow(id="DF", maintainer="TEST", name=sc.InternationalString(en="Flow"), structure=dsd)
     registry = InMemoryRegistry()
@@ -205,7 +205,7 @@ def test_a_code_held_under_a_pair_gives_one_hit_per_dataset(tmp_path: Path) -> N
         id="DSD",
         maintainer="TEST",
         name=sc.InternationalString(en="D"),
-        dimensions=[Dimension(id="GEO", concept=concept_of("GEO"), representation=geo)],
+        dimensions=[Dimension(id="GEO", concept=concept_of("GEO"), local_representation=geo)],
     )
     registry = InMemoryRegistry()
     for obj in (

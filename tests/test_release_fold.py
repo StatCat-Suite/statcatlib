@@ -17,6 +17,7 @@ import pytest
 from pytest_httpx import HTTPXMock
 from sdmxlib.inventory import CATALOG_NAME, LiveInventory, PartialRecord, decode_catalog, encode, root_path
 
+from statcatlib import release
 from statcatlib.jobs import _EVENT_ATTRIBUTE
 from statcatlib.release import ReleaseJob, ReleaseReport
 from statcatlib.store.blob import BlobStoreError
@@ -384,6 +385,39 @@ class TestAStoreSchemaChange:
 
         assert (report.folded, report.refused) == ((f"p/{equal}",), ())
         assert cat.states("p") == {old: "live", equal: "embargoed"}
+
+
+class TestACanonicalFormChange:
+    """A final product sealed again from its live 2.54 edition at canonical form 1 (GH-185)."""
+
+    def _old(self, cat: ReleaseCatalog, monkeypatch: pytest.MonkeyPatch) -> str:
+        """A live edition of the final product ``p`` at 2.54 and form 1, as statcatlib 0.23 published it."""
+        with monkeypatch.context() as patched:
+            patched.setattr(release, "CANONICAL_FORM", "1")
+            old = cat.upload("p", lifecycle="final", schema_version="2.54", canonical_form="1", release_at=cat.now)
+            assert cat.run().released == (f"p/{old}",)
+        return old
+
+    def test_its_new_content_fingerprint_is_not_compared_and_it_releases(
+        self, cat: ReleaseCatalog, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        old = self._old(cat, monkeypatch)
+        new = cat.upload("p", previous=old, lifecycle="final", content="form 2 text", release_at=cat.now)
+
+        report = cat.run()
+
+        assert (report.folded, report.released, report.refused) == ((f"p/{new}",), (f"p/{new}",), ())
+        assert cat.states("p") == {old: "live", new: "live"}
+
+    def test_a_later_edition_is_compared_with_the_form_2_one(
+        self, cat: ReleaseCatalog, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        old = self._old(cat, monkeypatch)
+        resealed = cat.upload("p", previous=old, lifecycle="final", content="form 2 text", release_at=cat.now)
+        cat.run()
+        changed = cat.upload("p", previous=resealed, lifecycle="final", content="changed")
+
+        assert _rules(cat.run()) == {f"p/{changed}": "final"}
 
 
 class TestSupersedePending:

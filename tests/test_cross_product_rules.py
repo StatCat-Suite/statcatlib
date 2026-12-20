@@ -64,6 +64,7 @@ class Catalog:
         *,
         embargo: bool = False,
         filled: bool = False,
+        schema_version: str = SCHEMA_VERSION,
     ) -> tuple[str, Leaf]:
         """The product's next leaf with a new edition recorded, *filled* with *artefacts*; nothing is written."""
         self._n += 1
@@ -78,7 +79,7 @@ class Catalog:
             edition_id=edition,
             previous=live,
             manifest_sha256="0" * 64,
-            schema_version=SCHEMA_VERSION,
+            schema_version=schema_version,
             embargo=embargo,
             now=_NOW,
             artefacts=artefacts if filled else None,
@@ -371,6 +372,94 @@ class TestRecordsFromLeaves:
         superseded = geo.editions[0].edition_id
         assert cross_product.cited_structures(cat.full(), recording) == {("structure-geo", superseded)}
         assert set(reads) == {superseded}, "only the structure entry recorded before Phase 5 is read"
+
+
+#: The last store schema statcatlib sealed at canonical form 1.
+_FORM_1 = "2.54"
+
+
+class TestCanonicalForms:
+    """Fingerprints at different canonical forms are never compared (GH-185); equal ones included."""
+
+    def test_the_form_follows_from_the_store_schema(self) -> None:
+        assert [cross_product.canonical_form_at(v) for v in ("2.52", "2.54", "2.55", "2.60", "9.99", "x")] == [
+            "1",
+            "1",
+            "2",
+            "2",
+            "2",
+            "2",
+        ]
+
+    @pytest.fixture
+    def old(self, tmp_path: Path) -> Catalog:
+        """A catalog whose structure-geo holds CL_GEO at ``g1`` in one live edition at 2.54."""
+        c = Catalog(tmp_path / "old")
+        _, leaf = c.seal("structure-geo", "structure", {GEO: full("g1")}, schema_version=_FORM_1)
+        c.keep("structure-geo", leaf)
+        return c
+
+    def test_a_data_edition_whose_home_is_only_at_the_other_form_is_refused_naming_the_forms(
+        self, old: Catalog
+    ) -> None:
+        edition, leaf = old.seal("table-a", "data", {GEO: cut("g1")})
+
+        (refusal,) = old.refusals({"table-a": leaf}).values()
+
+        assert (refusal.rule, refusal.item, refusal.urn) == ("full-artefacts", 4, GEO)
+        assert refusal.editions[0] == ("table-a", edition)
+        assert "canonical form 2" in refusal.message
+        assert "at form 1" in refusal.message
+        assert "Seal the structure product again" in refusal.message
+
+    def test_a_data_edition_at_the_homes_form_is_compared(self, old: Catalog) -> None:
+        _, leaf = old.seal("table-a", "data", {GEO: cut("g1")}, schema_version=_FORM_1)
+        assert old.refusals({"table-a": leaf}) == {}
+
+    def test_with_the_home_sealed_again_both_forms_are_accepted(self, old: Catalog) -> None:
+        _, home = old.seal("structure-geo", "structure", {GEO: full("g2")})
+        old.keep("structure-geo", home)
+        _, new = old.seal("table-a", "data", {GEO: cut("g2")})
+        assert old.refusals({"table-a": new}) == {}
+        _, carried = old.seal("table-b", "data", {GEO: cut("g1")}, schema_version=_FORM_1)
+        assert old.refusals({"table-b": carried}) == {}
+
+    def test_a_form_2_copy_equal_to_the_form_1_home_matches_no_home_at_its_form(self, old: Catalog) -> None:
+        _, home = old.seal("structure-geo", "structure", {GEO: full("g2")})
+        old.keep("structure-geo", home)
+        _, leaf = old.seal("table-a", "data", {GEO: cut("g1")})
+
+        (refusal,) = old.refusals({"table-a": leaf}).values()
+
+        assert refusal.rule == "full-artefacts"
+        assert "matches no live or embargoed edition" in refusal.message
+
+    def test_stale_editions_compare_each_form_with_its_own(self, old: Catalog) -> None:
+        _, home = old.seal("structure-geo", "structure", {GEO: full("g2")})
+        old.keep("structure-geo", home)
+        _, form_1 = old.seal("table-a", "data", {GEO: cut("g1")}, schema_version=_FORM_1)
+        old.keep("table-a", form_1)
+        assert cross_product.stale_editions(old.full(), old.read) == []
+        edition, form_2 = old.seal("table-b", "data", {GEO: cut("g1")})
+        old.keep("table-b", form_2)
+
+        (stale,) = cross_product.stale_editions(old.full(), old.read)
+
+        assert (stale.product_id, stale.edition_id, stale.fingerprint) == ("table-b", edition, "g1")
+
+    def test_a_citation_names_the_structure_edition_at_its_form(self, old: Catalog) -> None:
+        first = old.leaves["structure-geo"].editions[0].edition_id
+        second, home = old.seal("structure-geo", "structure", {GEO: full("g1")})
+        old.keep("structure-geo", home)
+        _, form_2 = old.seal("table-a", "data", {GEO: cut("g1")})
+        old.keep("table-a", form_2)
+        assert cross_product.cited_structures(old.full(), old.read) == {("structure-geo", second)}
+        _, form_1 = old.seal("table-b", "data", {GEO: cut("g1")}, schema_version=_FORM_1)
+        old.keep("table-b", form_1)
+        assert cross_product.cited_structures(old.full(), old.read) == {
+            ("structure-geo", first),
+            ("structure-geo", second),
+        }
 
 
 _SHAPE = CodrShape(geography_codes=6, geography_depth=2, classification_codes=(3, 3, 3), observations=4)

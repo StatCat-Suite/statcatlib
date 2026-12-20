@@ -69,14 +69,14 @@ import sdmxlib
 import sdmxlib.edition as _edition
 from attrs import frozen
 from sdmxlib import SdmxUrn
-from sdmxlib.edition import MANIFEST_NAME, Finding, ManifestError, canonical_json, check_edition
+from sdmxlib.edition import CANONICAL_FORM, MANIFEST_NAME, Finding, ManifestError, canonical_json, check_edition
 from sdmxlib.inventory import FullInventory, Leaf, PartialRecord, TransitionError, head, record, routing_fields
 from sdmxlib.storage import upgrade_schema
 from sdmxlib.storage.schema import SCHEMA_VERSION, UPGRADABLE_FROM, meta_value
 
 from statcatlib.bundle import STATCAT_SECTION, catalog_section, check_catalog, structure_content
 from statcatlib.store import schema as _catalog_schema
-from statcatlib.store.cross_product import ACTIVE, StoreArtefacts, _records
+from statcatlib.store.cross_product import ACTIVE, StoreArtefacts, _records, canonical_form_at
 from statcatlib.store.inventory import (
     Change,
     CrossProductRuleError,
@@ -94,7 +94,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from sdmxlib import Dataflow, EditionRegistry, MaintainableArtefact, RestRegistry, WriteSource
-    from sdmxlib.edition import JournalEntry, Lifecycle, Manifest
+    from sdmxlib.edition import ArtefactEntry, JournalEntry, Lifecycle, Manifest
     from sdmxlib.inventory import Kind, LeafEntry, RoutingFields
 
     from statcatlib.model.dataset import Dataset
@@ -759,11 +759,12 @@ def _settle_kind(
     """`WorkingCopy._start`'s fourth step: the working copy's kind, recorded in ``statcat._meta.product_kind``.
 
     A new edition takes *wanted*, or ``data``, and drops the ``partial_of``,
-    ``fill_in_progress``, ``index_options`` and ``index_built_from`` keys the
-    copied ``metadata.duckdb`` carries from the previous edition. A new
-    edition built on one at an earlier store schema keeps ``index_options``,
-    so its seal rebuilds the index with the options the previous edition was
-    indexed with (GH-180). A resumed one keeps the kind it was started with.
+    ``partial_of_earlier_form``, ``fill_in_progress``, ``index_options`` and
+    ``index_built_from`` keys the copied ``metadata.duckdb`` carries from the
+    previous edition. A new edition built on one at an earlier store schema
+    keeps ``index_options``, so its seal rebuilds the index with the options
+    the previous edition was indexed with (GH-180). A resumed one keeps the
+    kind it was started with.
 
     Args:
         cursor: A cursor on the edition's ``statcat`` schema.
@@ -793,10 +794,14 @@ def _settle_kind(
             raise InventoryRuleError(msg, rule="kind", product=product_id, edition=edition_id)
         resolved = wanted or stored or "data"
     elif keep_index_options:
-        cursor.execute("DELETE FROM _meta WHERE key IN ('partial_of', 'fill_in_progress', 'index_built_from')")
+        cursor.execute(
+            "DELETE FROM _meta WHERE key IN ('partial_of', 'partial_of_earlier_form', 'fill_in_progress', "
+            "'index_built_from')"
+        )
     else:
         cursor.execute(
-            "DELETE FROM _meta WHERE key IN ('partial_of', 'fill_in_progress', 'index_options', 'index_built_from')"
+            "DELETE FROM _meta WHERE key IN ('partial_of', 'partial_of_earlier_form', 'fill_in_progress', "
+            "'index_options', 'index_built_from')"
         )
     cursor.execute("INSERT OR REPLACE INTO _meta VALUES ('product_kind', $kind)", {"kind": resolved})
     return resolved
@@ -806,6 +811,8 @@ def _settle_kind(
 PARTIAL_OF_KEY = "partial_of"
 #: The ``statcat._meta`` key `WorkingCopy.fill_dataflows` holds while sdmxlib fills (D3).
 FILL_IN_PROGRESS_KEY = "fill_in_progress"
+#: The ``statcat._meta`` key holding a resumed working copy's cuts at an earlier canonical form: JSON (GH-185).
+EARLIER_FORM_CUTS_KEY = "partial_of_earlier_form"
 #: The ``statcat._meta`` key holding the options of the last `WorkingCopy.build_index` call: JSON (GH-108).
 INDEX_OPTIONS_KEY = "index_options"
 #: The ``statcat._meta`` key holding `_tables_fingerprint` of the tables the last index was built from (GH-108).
@@ -825,6 +832,141 @@ def recorded_cuts(cursor: duckdb.DuckDBPyConnection) -> dict[str, str]:
         return {}
     loaded: dict[str, str] = json.loads(text)
     return loaded
+
+
+def _earlier_form_cuts(cursor: duckdb.DuckDBPyConnection) -> dict[str, str]:
+    """The ``statcat._meta.partial_of_earlier_form`` map: cuts a fill recorded at an earlier canonical form."""
+    text = _meta_text(cursor, EARLIER_FORM_CUTS_KEY)
+    if text is None:
+        return {}
+    loaded: dict[str, str] = json.loads(text)
+    return loaded
+
+
+def _carried_cuts(previous: Path | None) -> dict[str, ArtefactEntry]:
+    """The previous manifest's partials with a ``partial_of`` that sdmxlib's ``seal`` carries, by URN.
+
+    sdmxlib 0.100.1 carries a ``partial_of`` only from a manifest at its own
+    `CANONICAL_FORM`, so a previous edition at another form carries none.
+    """
+    if previous is None:
+        return {}
+    manifest = _edition.read_manifest(previous)
+    if manifest.canonical_form != CANONICAL_FORM:
+        return {}
+    return {a.urn: a for a in manifest.artefacts if a.partial and a.partial_of is not None}
+
+
+def recut_partials(
+    cursor: duckdb.DuckDBPyConnection,
+    registry: EditionRegistry,
+    previous: Path | None,
+    structures: Sequence[Path],
+    *,
+    live: Collection[str] = (),
+) -> tuple[dict[str, str], list[Finding]]:
+    """The ``partial_of`` of each partial cut at an earlier canonical form, recomputed at this one (GH-185).
+
+    A working copy built on an edition at another canonical form holds
+    partials whose ``partial_of`` that edition records at its own form, and
+    a resumed one started under statcatlib 0.23 holds its fill's cuts at that
+    form in ``statcat._meta.partial_of_earlier_form``. sdmxlib carries
+    neither into this form's manifest. For each such partial that
+    ``statcat._meta.partial_of`` does not name, the structure editions at
+    this form are searched for the full codelist the partial is a cut of:
+    ``Codelist.partial`` of the partial's codes gives the partial's own
+    fingerprint. The full codelist's fingerprint is then its ``partial_of``,
+    from a live edition when one bears it out. The publish check verifies it
+    after the seal.
+
+    Args:
+        cursor: A cursor on the working copy's ``statcat`` schema.
+        registry: The working copy's registry.
+        previous: The previous edition's directory, or ``None``.
+        structures: The structure editions the publish check is given.
+        live: The ids of the live editions among *structures*, preferred.
+
+    Returns:
+        The recomputed cuts by URN, and a finding for each partial no
+        structure edition at this form bears out.
+    """
+    earlier = _earlier_form_partials(previous) | _earlier_form_cuts(cursor)
+    wanted = (set(earlier) & _held_partials(cursor)) - set(recorded_cuts(cursor))
+    if not wanted:
+        return {}, []
+    holders = _form_holders(structures, wanted, live)
+    recut: dict[str, str] = {}
+    findings: list[Finding] = []
+    with contextlib.ExitStack() as stack:
+        opened: dict[Path, EditionRegistry] = {}
+
+        def full_in(edition_dir: Path, urn: str) -> object:
+            if edition_dir not in opened:
+                opened[edition_dir] = stack.enter_context(sdmxlib.LocalRegistry.edition(edition_dir))
+            return opened[edition_dir].get(SdmxUrn.parse(urn), eager=True)
+
+        for urn in sorted(wanted):
+            partial = registry.get(SdmxUrn.parse(urn), eager=True)
+            found = None
+            if isinstance(partial, sdmxlib.Codelist):
+                own, codes = _fingerprint(partial), [code.id for code in partial.codes]
+                found = next(
+                    (
+                        fingerprint
+                        for edition_dir, fingerprint in holders.get(urn, ())
+                        if _is_cut_of(full_in(edition_dir, urn), codes, own)
+                    ),
+                    None,
+                )
+            if found is not None:
+                recut[urn] = found
+                continue
+            findings.append(
+                Finding(
+                    "partials",
+                    urn,
+                    f"the partial was cut from {earlier[urn]} at an earlier canonical form, and no structure edition "
+                    f"at form {CANONICAL_FORM} holds a codelist it is a cut of; seal its structure product again "
+                    "with this statcatlib first, then this product, or fill it again with fill_dataflows",
+                )
+            )
+    return recut, findings
+
+
+def _earlier_form_partials(previous: Path | None) -> dict[str, str]:
+    """The previous manifest's ``partial_of`` by URN when it is at another canonical form, else none."""
+    if previous is None:
+        return {}
+    manifest = _edition.read_manifest(previous)
+    if manifest.canonical_form == CANONICAL_FORM:
+        return {}
+    return {a.urn: a.partial_of for a in manifest.artefacts if a.partial and a.partial_of is not None}
+
+
+def _form_holders(
+    structures: Sequence[Path], wanted: Collection[str], live: Collection[str]
+) -> dict[str, list[tuple[Path, str]]]:
+    """The structure editions at this canonical form holding each URN of *wanted* full, live ones first."""
+    holders: dict[str, list[tuple[Path, str]]] = {}
+    for edition_dir in sorted(structures, key=lambda found: found.name not in live):
+        manifest = _edition.read_manifest(edition_dir)
+        if manifest.canonical_form != CANONICAL_FORM:
+            continue
+        for entry in manifest.artefacts:
+            if not entry.partial and entry.urn in wanted:
+                holders.setdefault(entry.urn, []).append((edition_dir, entry.fingerprint))
+    return holders
+
+
+def _is_cut_of(full: object, codes: Sequence[str], fingerprint: str) -> bool:
+    """Whether *full* is a codelist that, cut to *codes*, gives the partial with *fingerprint*."""
+    if not isinstance(full, sdmxlib.Codelist):
+        return False
+    try:
+        cut = full.partial(codes)
+    except KeyError:
+        return False
+    return _fingerprint(cut) == fingerprint
 
 
 def _tables_fingerprint(cursor: duckdb.DuckDBPyConnection) -> str:
@@ -927,7 +1069,9 @@ def unvouched_partials(
     ``partial_of`` map does not name whose content differs from the partial
     the previous edition records a ``partial_of`` for: sdmxlib's seal would
     carry that ``partial_of`` to a partial cut from something else. A partial
-    with no ``partial_of`` in either place is recorded without one.
+    with no ``partial_of`` in either place is recorded without one. A
+    previous edition at another canonical form carries nothing, so it is not
+    compared; `recut_partials` handles its partials.
 
     Args:
         cursor: A cursor on the working copy's ``statcat`` schema.
@@ -947,10 +1091,8 @@ def unvouched_partials(
                 "again with the same dataflows",
             )
         )
-    if previous is None:
-        return findings
     known = recorded_cuts(cursor)
-    earlier = {a.urn: a for a in _edition.read_manifest(previous).artefacts if a.partial and a.partial_of is not None}
+    earlier = _carried_cuts(previous)
     for urn in sorted(_held_partials(cursor) - set(known)):
         entry = earlier.get(urn)
         if entry is None:
@@ -1711,8 +1853,10 @@ class WorkingCopy:
         Before anything is written, a check's finding raises `SealCheckError`
         (for a structure product, also each dataflow, binding or partial it
         holds; for a data product, a fill that stopped before it recorded its
-        cuts, or a partial cut outside `fill_dataflows` that would carry the
-        previous edition's ``partial_of``), and a base that is no longer the
+        cuts, a partial cut outside `fill_dataflows` that would carry the
+        previous edition's ``partial_of``, or a partial cut at another
+        canonical form whose codelist no structure edition at this form
+        holds, `recut_partials`), and a base that is no longer the
         live edition raises
         `NonFastForwardError`; both leave the working copy open. A
         `ManifestError` means sdmxlib refused the edition, such as for a coded
@@ -1752,20 +1896,30 @@ class WorkingCopy:
         return sealed.edition
 
     def _precheck(
-        self, checks: Iterable[Callable[[EditionView], Iterable[Finding]]], *, batch: Collection[str] = ()
+        self,
+        checks: Iterable[Callable[[EditionView], Iterable[Finding]]],
+        *,
+        batch: Collection[str] = (),
+        structures: Mapping[str, Path] | None = None,
     ) -> None:
         """Seal steps 0 to 2: settle the journal, run *checks*, and refuse a base that is no longer live.
 
         A structure working copy is also checked for content a structure
-        product does not hold (`statcatlib.bundle.structure_content`), and a
-        data working copy for partials whose ``partial_of`` the seal cannot
-        vouch for (`unvouched_partials`). The cross-product pre-check
-        (`_cross_precheck`, or `precheck_refusals` over a batch) follows.
+        product does not hold (`statcatlib.bundle.structure_content`). A data
+        working copy first gets the ``partial_of`` of each partial cut at an
+        earlier canonical form recomputed into ``statcat._meta.partial_of``
+        (`recut_partials`), then is checked for partials whose
+        ``partial_of`` the seal cannot vouch for (`unvouched_partials`). The
+        cross-product pre-check (`_cross_precheck`, or `precheck_refusals`
+        over a batch) follows.
 
         Args:
             checks: The seal checks, run against `view`.
             batch: The products of the `Catalog.seal` batch, which the
                 journal repair leaves to the batch.
+            structures: The batch's sealed structure editions, by product,
+                in place of those products' recorded ones for
+                `recut_partials`.
 
         Raises:
             SealCheckError: A check found something.
@@ -1788,6 +1942,7 @@ class WorkingCopy:
             findings += structure_content(store._cursor())
         else:
             previous = None if self._previous is None else self._product_dir / self._previous
+            findings += self._recut(store, previous, structures or {})
             findings += unvouched_partials(store._cursor(), self._registry, previous)
         if findings:
             raise SealCheckError(findings)
@@ -1798,6 +1953,29 @@ class WorkingCopy:
                 f"{live}. Discard it with discard(), then start one from the live edition with working_copy()."
             )
             raise NonFastForwardError(msg, rule="fast-forward", product=self._product_id, edition=self._edition_id)
+
+    def _recut(self, store: _Store, previous: Path | None, batch: Mapping[str, Path]) -> list[Finding]:
+        """`recut_partials` over the publish check's structure editions; the cuts it finds go into ``_meta``."""
+        full = self._writer.full()
+        structures = structure_editions(full, self._writer.root, product_id=self._product_id, batch=batch)
+        live = set()
+        if full is not None:
+            live = {e.edition_id for p in full.products() for e in full.entries(p) if e.state == "live"}
+        cursor = store._cursor()
+        recut, findings = recut_partials(cursor, self._registry, previous, structures, live=live)
+        if recut:
+            merged = recorded_cuts(cursor) | recut
+            cursor.execute(
+                "INSERT OR REPLACE INTO _meta VALUES ($key, $map)",
+                {"key": PARTIAL_OF_KEY, "map": json.dumps(merged, sort_keys=True)},
+            )
+            log.info(
+                "recomputed the partial_of of %d partial(s) of %s at canonical form %s",
+                len(recut),
+                self._edition_id,
+                CANONICAL_FORM,
+            )
+        return findings
 
     def _cross_precheck(self) -> None:
         """Seal step 2's cross-product pre-check of this working copy alone, against the head (design D8).
@@ -1882,13 +2060,15 @@ class WorkingCopy:
         return False
 
     def _cuts(self) -> dict[str, str]:
-        """Each held partial's ``partial_of`` as the seal records it: ``_meta``'s, else the previous manifest's."""
+        """Each held partial's ``partial_of`` as the seal records it: ``_meta``'s, else the previous manifest's.
+
+        The previous manifest's count only at this sdmxlib's canonical form,
+        the only ones sdmxlib's ``seal`` carries.
+        """
         cursor = self._live()._cursor()
         held = _held_partials(cursor)
-        carried: dict[str, str] = {}
-        if self._previous is not None:
-            manifest = _edition.read_manifest(self._product_dir / self._previous)
-            carried = {a.urn: a.partial_of for a in manifest.artefacts if a.partial and a.partial_of is not None}
+        previous = None if self._previous is None else self._product_dir / self._previous
+        carried = {urn: entry.partial_of for urn, entry in _carried_cuts(previous).items() if entry.partial_of}
         cuts = carried | recorded_cuts(cursor)
         return {urn: fingerprint for urn, fingerprint in cuts.items() if urn in held}
 
@@ -2139,12 +2319,44 @@ def _upgrade_unsealed(edition_dir: Path) -> None:
 
     A store at this schema is left alone. One at a version outside
     ``UPGRADABLE_FROM`` raises sdmxlib's `StoreSchemaError`, as resuming it
-    would.
+    would. A store at a schema sealed at another canonical form has its
+    ``statcat._meta.partial_of`` moved to ``partial_of_earlier_form``, since
+    its fingerprints are at that form; the seal recomputes them
+    (`recut_partials`).
     """
     with duckdb.connect(str(edition_dir / "metadata.duckdb")) as conn:
         found = upgrade_schema(conn)
+        if canonical_form_at(found) != CANONICAL_FORM:
+            _set_aside_cuts(conn)
     if found != SCHEMA_VERSION:
         log.info("upgraded the working copy %s from store schema %s to %s", edition_dir.name, found, SCHEMA_VERSION)
+
+
+def _set_aside_cuts(conn: duckdb.DuckDBPyConnection) -> None:
+    """Move ``statcat._meta.partial_of`` to ``partial_of_earlier_form``, merged into any map already there."""
+    held = conn.execute(
+        "SELECT count(*) FROM information_schema.tables "
+        "WHERE table_catalog = current_database() AND table_schema = 'statcat' AND table_name = '_meta'"
+    ).fetchone()
+    if held is None or held[0] == 0:
+        return
+    rows = dict(
+        conn.execute(
+            "SELECT key, value FROM statcat._meta WHERE key IN ($cuts, $earlier)",
+            {"cuts": PARTIAL_OF_KEY, "earlier": EARLIER_FORM_CUTS_KEY},
+        ).fetchall()
+    )
+    if PARTIAL_OF_KEY not in rows:
+        return
+    merged = json.loads(rows.get(EARLIER_FORM_CUTS_KEY) or "{}") | json.loads(rows[PARTIAL_OF_KEY])
+    with conn.cursor() as cursor:
+        cursor.execute("BEGIN TRANSACTION")
+        cursor.execute(
+            "INSERT OR REPLACE INTO statcat._meta VALUES ($key, $map)",
+            {"key": EARLIER_FORM_CUTS_KEY, "map": json.dumps(merged, sort_keys=True)},
+        )
+        cursor.execute("DELETE FROM statcat._meta WHERE key = $key", {"key": PARTIAL_OF_KEY})
+        cursor.execute("COMMIT")
 
 
 def _previous_of(registry: sdmxlib.LocalRegistry) -> str | None:

@@ -339,19 +339,21 @@ def _table(product_id: str, n: int, structures: _Structures) -> tuple[sl.DataStr
         version="1.0",
         name=_names(f"DSD_{name}"),
         dimensions=[
-            sl.Dimension(id="GEO", concept=cs.ref_to("GEO"), representation=sl.Ref.to(structures.geography)),
+            sl.Dimension(id="GEO", concept=cs.ref_to("GEO"), local_representation=sl.Ref.to(structures.geography)),
             *(
-                sl.Dimension(id=f"CLASS_{k}", concept=cs.ref_to(f"CLASS_{k}"), representation=sl.Ref.to(cl))
+                sl.Dimension(id=f"CLASS_{k}", concept=cs.ref_to(f"CLASS_{k}"), local_representation=sl.Ref.to(cl))
                 for k, cl in enumerate(structures.classifications, start=1)
             ),
         ],
         time_dimension=sl.TimeDimension(id="TIME_PERIOD", concept=cs.ref_to("TIME_PERIOD")),
-        measures=[sl.Measure(id="OBS_VALUE", concept=cs.ref_to("OBS_VALUE"), representation=sl.Facet(type="Double"))],
+        measures=[
+            sl.Measure(id="OBS_VALUE", concept=cs.ref_to("OBS_VALUE"), local_representation=sl.Facet(type="Double"))
+        ],
         attributes=[
             sl.Attribute(
                 id=attribute,
                 concept=cs.ref_to(attribute),
-                representation=sl.Ref.to(codelist),
+                local_representation=sl.Ref.to(codelist),
                 attachment=sl.AttachmentLevel.OBSERVATION,
             )
             for attribute, codelist in (("UNIT_MEASURE", structures.unit), ("OBS_STATUS", structures.status))

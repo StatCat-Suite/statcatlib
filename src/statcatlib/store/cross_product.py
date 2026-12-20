@@ -33,6 +33,15 @@ structure edition holds full, after its structure home drops the URN.
 edition's release, and `homeless_partials` lists each such partial for
 ``statcat doctor``.
 
+Fingerprints at different canonical forms are never compared (sdmxlib's
+``docs/edition.md``). An entry's form follows from its store schema
+(`canonical_form_at`): statcatlib 0.23 and earlier sealed every store schema
+up to 2.54 at form ``"1"``, and 0.24 seals 2.55 at form ``"2"``. Each rule
+compares an entry with the entries at its own form only. A data edition
+whose URN has a structure home only at another form is refused under item 4
+with that reason, and `stale_editions` and `cited_structures` skip such a
+pair. During a store schema rollout both forms are live at once.
+
 The rules take an incoming entry's artefacts from its manifest, through an
 `Artefacts` callable, which checks the manifest's SHA-256 against the entry's
 (specification §6.5 item 2). Every other entry's come from the leaf entry's
@@ -52,7 +61,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from attrs import frozen
-from sdmxlib.edition import MANIFEST_NAME, ManifestError, decode_manifest
+from sdmxlib.edition import CANONICAL_FORM, MANIFEST_NAME, ManifestError, decode_manifest
 from sdmxlib.inventory import local_fetch, manifest_records
 
 if TYPE_CHECKING:
@@ -69,6 +78,7 @@ __all__ = [
     "Refusal",
     "StaleEdition",
     "StoreArtefacts",
+    "canonical_form_at",
     "cited_structures",
     "homeless_partials",
     "incoming",
@@ -91,6 +101,31 @@ type CrossRule = Literal["full-artefacts", "structure-home", "publish-order"]
 
 #: The states an edition is compared in: the ones a reader can be given, now or at release.
 ACTIVE: frozenset[State] = frozenset({"live", "embargoed"})
+
+#: The first store schema statcatlib seals at canonical form ``"2"`` (sdmxlib 0.100.1, statcatlib 0.24).
+_FORM_2_FROM = (2, 55)
+
+
+def canonical_form_at(schema_version: str) -> str:
+    """The canonical form statcatlib sealed an edition's fingerprints at, from the store schema its entry records.
+
+    statcatlib 0.23 and earlier ran sdmxlib 0.96 or earlier, which sealed
+    store schemas up to 2.54 at form ``"1"``. statcatlib 0.24 runs sdmxlib
+    0.100.1, which seals 2.55 at form ``"2"``. A leaf entry records the
+    schema and no form, so the rules read the form from the schema.
+
+    Args:
+        schema_version: A leaf entry's ``schema_version``.
+
+    Returns:
+        ``"1"`` below 2.55, else this sdmxlib's `CANONICAL_FORM`, which a
+        schema that does not parse as numbers also gets.
+    """
+    try:
+        parsed = tuple(int(part) for part in schema_version.split("."))
+    except ValueError:
+        return CANONICAL_FORM
+    return "1" if parsed < _FORM_2_FROM else CANONICAL_FORM
 
 
 @frozen
@@ -124,6 +159,11 @@ class _Held:
     product: str
     entry: LeafEntry
     fingerprint: str
+
+    @property
+    def form(self) -> str:
+        """The canonical form of `fingerprint`."""
+        return canonical_form_at(self.entry.schema_version)
 
 
 class ManifestArtefacts:
@@ -374,6 +414,19 @@ class _Rules:
         """Item 4 against the structure home, then item 8 for an entry entering ``live``."""
         what = f"the partial {urn}, cut from {_short(fingerprint)}," if partial else f"{urn} ({_short(fingerprint)})"
         incoming_one = (product_id, entry.edition_id)
+        form = canonical_form_at(entry.schema_version)
+        others = [h for h in homes if h.form != form]
+        homes = [h for h in homes if h.form == form]
+        if others and not homes:
+            held = ", ".join(f"{_name(h.product, h.entry)} at form {h.form}" for h in others)
+            message = (
+                f"{product_id}/{entry.edition_id}: {what} is fingerprinted at canonical form {form}, and its "
+                f"structure home holds it only in editions at another form ({held}); fingerprints at different "
+                "forms are never compared. Seal the structure product again with this sdmxlib first, then this "
+                "product"
+            )
+            editions = (incoming_one, *((h.product, h.entry.edition_id) for h in others))
+            return Refusal(product_id, entry.edition_id, "full-artefacts", 4, urn, editions, message)
         matches = [h for h in homes if h.fingerprint == fingerprint]
         if not matches:
             if not homes:
@@ -406,8 +459,11 @@ class _Rules:
         """Item 4 for a full artefact with no structure home, entering ``live``."""
         if entry.state != "live":
             return None
+        form = canonical_form_at(entry.schema_version)
         others = [
-            h for h in self._no_home_copies().get(urn, ()) if h.product != product_id and h.fingerprint != fingerprint
+            h
+            for h in self._no_home_copies().get(urn, ())
+            if h.product != product_id and h.form == form and h.fingerprint != fingerprint
         ]
         if not others:
             return None
@@ -495,6 +551,9 @@ class StaleEdition:
 def stale_editions(full: FullInventory | None, artefacts: Artefacts) -> list[StaleEdition]:
     """Every stale data edition of *full*, one item per edition and URN.
 
+    An edition is compared with the home editions at its own canonical form;
+    a URN whose home holds it only at another form is skipped.
+
     Args:
         full: The Inventory version, or ``None``.
         artefacts: Reads an edition's artefacts.
@@ -508,8 +567,9 @@ def stale_editions(full: FullInventory | None, artefacts: Artefacts) -> list[Sta
     homes = _homes(_active(planned, "structure"), artefacts)
     found: list[StaleEdition] = []
     for product_id, entry in _active(planned, "data"):
+        form = canonical_form_at(entry.schema_version)
         for urn, held in sorted(_records(product_id, entry, artefacts, incoming=False).items()):
-            holders = homes.get(urn)
+            holders = [h for h in homes.get(urn, ()) if h.form == form]
             fingerprint = held.partial_of if held.partial_of is not None else held.fingerprint
             if not holders or any(h.fingerprint == fingerprint for h in holders):
                 continue
@@ -581,7 +641,8 @@ def cited_structures(full: FullInventory | None, artefacts: Artefacts) -> set[tu
     """The structure editions, in any state, that a live or embargoed data edition's ``partial_of`` cites.
 
     Retention keeps them (specification §11.4), so a stale edition's partials
-    still verify.
+    still verify. A citation matches a structure edition at its own
+    canonical form only.
 
     Args:
         full: The Inventory version, or ``None``.
@@ -593,10 +654,11 @@ def cited_structures(full: FullInventory | None, artefacts: Artefacts) -> set[tu
     if full is None:
         return set()
     planned = dict(full.leaves())
-    cuts: set[tuple[str, str]] = set()
+    cuts: set[tuple[str, str, str]] = set()
     for product_id, entry in _active(planned, "data"):
+        form = canonical_form_at(entry.schema_version)
         cuts |= {
-            (urn, held.partial_of)
+            (form, urn, held.partial_of)
             for urn, held in _records(product_id, entry, artefacts, incoming=False).items()
             if held.partial_of is not None
         }
@@ -607,7 +669,10 @@ def cited_structures(full: FullInventory | None, artefacts: Artefacts) -> set[tu
         if leaf.kind != "structure":
             continue
         for entry in leaf.editions:
+            form = canonical_form_at(entry.schema_version)
             held = _records(product_id, entry, artefacts, incoming=False)
-            if any((urn, record.fingerprint) in cuts for urn, record in held.items() if record.partial_of is None):
+            if any(
+                (form, urn, record.fingerprint) in cuts for urn, record in held.items() if record.partial_of is None
+            ):
                 cited.add((product_id, entry.edition_id))
     return cited
