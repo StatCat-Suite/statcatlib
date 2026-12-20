@@ -108,8 +108,8 @@ exclude_lines = [
 dev = [
     "azure-identity>=1",
     "lancedb>=0.39",
-    "mkdocs-material>=9.8.3",
-    "mkdocstrings[python]>=1.0.3",
+    # 1.0.3 to 1.0.6 fail the docs build against pymdown-extensions 14.
+    "mkdocstrings[python]>=1.0.7",
     # The JSON-order test of a LocalisedString label imports it; at runtime
     # msgspec arrives through sdmxlib (docs/design/label-lookup.md, LL-D10).
     "msgspec>=0.22",
@@ -129,4 +129,8 @@ dev = [
     "sentence-transformers>=3.0",
     "typer>=0.15",
     "watchfiles>=1.1.1",
+    # Zensical builds the docs site from mkdocs.yml. It is capped for the
+    # checkers' reason: a 0.x minor release may change what the strict build
+    # reports.
+    "zensical>=0.1.7,<0.2",
 ]

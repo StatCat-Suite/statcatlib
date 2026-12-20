@@ -133,17 +133,17 @@ ci: check test test-integration test-stores docs-build
 
 # ── Docs ──────────────────────────────────────────────────────────────────────
 
-# Serve MkDocs dev server (hot-reload)
+# Serve the docs site with Zensical (hot-reload)
 [group('docs')]
 docs:
-    uv run mkdocs serve
+    uv run zensical serve
 
-# Build static MkDocs site. --strict so broken links and pages missing from
-# the nav fail the build: this is the docs check, now that hosted CI no longer
+# Build the static docs site with Zensical. --strict so broken links and
+# anchors fail the build: this is the docs check, now that hosted CI no longer
 # rebuilds the site on every merge request.
 [group('docs')]
 docs-build:
-    uv run mkdocs build --strict
+    uv run zensical build --strict
 
 # ── Release ───────────────────────────────────────────────────────────────────
 
