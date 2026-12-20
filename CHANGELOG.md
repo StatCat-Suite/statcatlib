@@ -2,6 +2,31 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.25.0] - 2026-12-20
+
+### Breaking Changes
+
+- **deps**: Require httpx2 in place of httpx
+
+### Bug Fixes
+
+- **search**: Probe the embedding dimension with get_embedding_dimension
+
+### Documentation
+
+- Build the site with Zensical
+- Describe the canonical_form in each leaf entry
+
+### Features
+
+- **inventory**: Record the manifest's canonical_form in every leaf entry
+- **cross-product**: Read an entry's canonical form from its canonical_form
+
+### Miscellaneous
+
+- **deps**: Ruff 0.17.8 and mkdocs-material 9.8.3
+- **deps**: Pyrefly 1.5.3
+
 ## [0.24.0] - 2026-12-20
 
 ### Breaking Changes
