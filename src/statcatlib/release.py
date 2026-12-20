@@ -37,7 +37,7 @@ is the registration's refusal, named by its rule:
 | ``lifecycle`` | `fold_lifecycle` refuses it |
 | ``kind`` | its ``statcat`` section names no product kind, or another than the leaf's |
 | ``chain`` | its ``previous`` is neither recorded nor tombstoned for the product |
-| ``final`` | the product is ``final`` and its content fingerprint differs |
+| ``final`` | the product is ``final`` and its content fingerprint differs at one canonical form |
 | ``references`` | it has no binding, and a reference resolves in no structure edition |
 | ``pending-fork`` | another passing registration has its ``previous`` and schema |
 | ``store`` | the store failed while it was checked |
@@ -50,10 +50,14 @@ cross-product rules add ``full-artefacts``, ``structure-home`` and
 the product's live edition at an earlier one (sharded catalog spec §9.2 step
 2) passes ``chain``, since the Inventory records its ``previous``, and
 ``pending-fork`` groups it apart from editions at the earlier schema. A
-``final`` product's edition is compared with that live edition. Its release
-supersedes nothing: the earlier entry stays live for readers at its schema,
-since the head is per product and schema (spec §6.4). The reference check
-reads structure editions at this schema only.
+``final`` product's edition is compared with that live edition when both
+record one ``canonical_form``, and passes the ``final`` rule otherwise, since
+fingerprints at different forms are never compared: an edition sealed again
+from a 2.54 edition at form 1 is folded. Its release supersedes nothing: the
+earlier entry stays live for readers at its schema, since the head is per
+product and schema (spec §6.4). The reference check reads structure editions
+at this schema only, so it gives sdmxlib no structure edition at another
+canonical form.
 
 **The refusal record.** The newest run's refusals live in the newest root's
 ``extensions.statcat.release`` (`refusal_record`), where the next run, an
@@ -1068,7 +1072,12 @@ class ReleaseJob:
         schema, else its live edition at any schema, else its ``previous``
         when the leaf records it. A tombstoned ``previous`` with no live
         edition is refused, since its manifest may be gone. A product with
-        nothing to compare passes.
+        nothing to compare passes, and so does an edition whose compared
+        edition records another ``canonical_form``: fingerprints at different
+        forms are never compared, so an edition sealed again from a form 1
+        edition at an earlier store schema is folded. The compared manifest is
+        read with `_read_remote_manifest`, which runs no ``canonical-form``
+        check; that check applies to the registration alone.
         """
         if leaf is None:
             return
@@ -1094,6 +1103,8 @@ class ReleaseJob:
                 f"{_name(key)}: {key[0]} is a final product, and the edition it is compared with cannot be read: {exc}"
             )
             raise _RefusedError(msg, rule="final") from exc
+        if other.canonical_form != manifest.canonical_form:
+            return
         if manifest.content_fingerprint is None or manifest.content_fingerprint != other.content_fingerprint:
             msg = (
                 f"{_name(key)}: {key[0]} is a final product, and the edition's content fingerprint "
