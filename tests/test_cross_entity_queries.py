@@ -52,7 +52,7 @@ def _store_with_agents() -> ScratchStore:
         id="DSD_EXR",
         maintainer="ECB",
         name=_i("Exchange Rate DSD"),
-        dimensions=[Dimension(id="GEO", concept=concept_of("GEO"), representation=cl_ecb)],
+        dimensions=[Dimension(id="GEO", concept=concept_of("GEO"), local_representation=cl_ecb)],
     )
     flow_exr = Dataflow(
         id="DF_EXR",
@@ -73,7 +73,7 @@ def _store_with_agents() -> ScratchStore:
         id="DSD_GDP",
         maintainer="ESTAT",
         name=_i("GDP DSD"),
-        dimensions=[Dimension(id="GEO", concept=concept_of("GEO"), representation=cl_estat)],
+        dimensions=[Dimension(id="GEO", concept=concept_of("GEO"), local_representation=cl_estat)],
     )
     flow_gdp = Dataflow(
         id="DF_GDP",
@@ -121,7 +121,7 @@ def _store_with_services() -> ScratchStore:
         id="DSD_EXR",
         maintainer="TEST",
         name=_i("Exchange Rate DSD"),
-        dimensions=[Dimension(id="GEO", concept=concept_of("GEO"), representation=cl_api)],
+        dimensions=[Dimension(id="GEO", concept=concept_of("GEO"), local_representation=cl_api)],
     )
     flow_exr = Dataflow(
         id="DF_EXR",
@@ -142,7 +142,7 @@ def _store_with_services() -> ScratchStore:
         id="DSD_GDP",
         maintainer="TEST",
         name=_i("GDP DSD"),
-        dimensions=[Dimension(id="GEO", concept=concept_of("GEO"), representation=cl_bulk)],
+        dimensions=[Dimension(id="GEO", concept=concept_of("GEO"), local_representation=cl_bulk)],
     )
     flow_gdp = Dataflow(
         id="DF_GDP",

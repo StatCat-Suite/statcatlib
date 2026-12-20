@@ -68,8 +68,8 @@ def _make_store() -> ScratchStore:
         maintainer="AGG",
         name=_i("Filter DSD"),
         dimensions=[
-            Dimension(id="GEO", concept=concept_of("GEO"), representation=cl_geo),
-            Dimension(id="SEX", concept=concept_of("SEX"), representation=cl_sex),
+            Dimension(id="GEO", concept=concept_of("GEO"), local_representation=cl_geo),
+            Dimension(id="SEX", concept=concept_of("SEX"), local_representation=cl_sex),
         ],
     )
     flow = Dataflow(

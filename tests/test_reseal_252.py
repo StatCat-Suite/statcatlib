@@ -21,7 +21,7 @@ from typing import NamedTuple
 import duckdb
 import pytest
 import sdmxlib as sl
-from sdmxlib.edition import check_edition, read_manifest
+from sdmxlib.edition import CANONICAL_FORM, check_edition, read_manifest
 from sdmxlib.storage.schema import SCHEMA_VERSION, get_schema_version
 
 import statcatlib as sc
@@ -76,21 +76,35 @@ def _old(root: Path, product: str) -> Path:
     return root / "products" / product / edition
 
 
-def _tables(edition_dir: Path) -> dict[str, tuple[int, int | None]]:
-    """Each table's row count and hash sum, but the two ``_meta`` tables, which a new edition rewrites."""
+def _columns(edition_dir: Path) -> dict[str, list[str]]:
+    """Each table's columns, but the two ``_meta`` tables', which a new edition rewrites."""
     with duckdb.connect(str(edition_dir / "metadata.duckdb"), read_only=True) as conn:
-        names = conn.execute(
+        rows = conn.execute(
             """
-            SELECT table_schema, table_name FROM information_schema.tables
-            WHERE table_catalog = current_database() AND table_type = 'BASE TABLE' AND table_name <> '_meta'
+            SELECT c.table_schema, c.table_name, c.column_name
+            FROM information_schema.columns AS c
+            JOIN information_schema.tables AS t USING (table_catalog, table_schema, table_name)
+            WHERE c.table_catalog = current_database() AND t.table_type = 'BASE TABLE' AND c.table_name <> '_meta'
+            ORDER BY c.table_schema, c.table_name, c.ordinal_position
             """
         ).fetchall()
+    found: dict[str, list[str]] = {}
+    for schema, table, column in rows:
+        found.setdefault(f"{schema}.{table}", []).append(column)
+    return found
+
+
+def _tables(edition_dir: Path, columns: dict[str, list[str]]) -> dict[str, tuple[int, int | None]]:
+    """Each table of *columns*: its row count and the sum of the row hashes over those columns."""
+    with duckdb.connect(str(edition_dir / "metadata.duckdb"), read_only=True) as conn:
         found: dict[str, tuple[int, int | None]] = {}
-        for schema, table in names:
-            sql = f'SELECT count(*), sum(hash(t)::HUGEINT) FROM "{schema}"."{table}" AS t'  # noqa: S608
+        for name, held in columns.items():
+            schema, table = name.split(".", 1)
+            picked = ", ".join(f't."{column}"' for column in held)
+            sql = f'SELECT count(*), sum(hash({picked})::HUGEINT) FROM "{schema}"."{table}" AS t'  # noqa: S608
             row = conn.execute(sql).fetchone()
             assert row is not None
-            found[f"{schema}.{table}"] = (int(row[0]), None if row[1] is None else int(row[1]))
+            found[name] = (int(row[0]), None if row[1] is None else int(row[1]))
     return found
 
 
@@ -139,14 +153,18 @@ class TestAReseal:
         }
 
     def test_every_row_is_kept(self, resealed: _Resealed) -> None:
-        before, after = _tables(resealed.old), _tables(resealed.new)
+        """Over the 2.52 edition's columns: 2.55 adds ``representation_is_local`` to two tables."""
+        columns = _columns(resealed.old)
+        before, after = _tables(resealed.old, columns), _tables(resealed.new, columns)
         assert any(count for count, _ in before.values())
-        assert {name: after[name] for name in before} == before
+        assert after == before
 
-    def test_the_content_fingerprint_is_the_2_52_editions(self, resealed: _Resealed) -> None:
-        report = check_edition(resealed.new, at="publish", expect=read_manifest(resealed.old))
-        assert report.findings == ()
-        assert read_manifest(resealed.new).content_fingerprint == read_manifest(resealed.old).content_fingerprint
+    def test_its_fingerprints_are_not_compared_with_the_form_1_editions(self, resealed: _Resealed) -> None:
+        old, new = read_manifest(resealed.old), read_manifest(resealed.new)
+        assert (old.canonical_form, new.canonical_form) == ("1", CANONICAL_FORM)
+        report = check_edition(resealed.new, at="publish", expect=old)
+        assert [(f.check, f.subject) for f in report.findings] == [("expect", "manifest.json")]
+        assert "fingerprints at different forms are never compared" in report.findings[0].detail
 
     def test_a_reader_sees_the_datasets_structures_and_observations(self, resealed: _Resealed) -> None:
         with sc.Catalog.open(resealed.root) as cat:

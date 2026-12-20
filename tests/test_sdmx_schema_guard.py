@@ -42,7 +42,7 @@ def _registry() -> InMemoryRegistry:
         id="DSD_GUARD",
         maintainer="TEST",
         name=InternationalString(en="Guard DSD"),
-        dimensions=[sl.Dimension(id="FREQ", concept=concept_of("FREQ"), representation=cl)],
+        dimensions=[sl.Dimension(id="FREQ", concept=concept_of("FREQ"), local_representation=cl)],
     )
     flow = sl.Dataflow(id="DF_GUARD", maintainer="TEST", name=InternationalString(en="Guard flow"), structure=dsd)
     registry = InMemoryRegistry()
@@ -114,7 +114,7 @@ class TestAnEditionSealedAt252:
     """A product whose editions were sealed at store schema 2.52, by sdmxlib 0.95 or earlier.
 
     The Inventory records each edition with its schema, and a reader sees only
-    the editions at its own, so at 2.54 the product has no live edition while
+    the editions at its own, so at 2.55 the product has no live edition while
     a 2.52 reader still reads the old one. The edition's store itself is
     refused with `sdmxlib.StoreSchemaError`. A working copy builds on the
     2.52 edition and upgrades its copy; `tests/test_reseal_252.py` covers

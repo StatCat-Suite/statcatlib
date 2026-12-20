@@ -406,7 +406,7 @@ class TestConstruct:
             id="DSD_FILTER",
             maintainer="TEST",
             name=IStr(en="Filter DSD"),
-            dimensions=[Dimension(id="GEO", concept=concept_of("GEO"), representation=cl)],
+            dimensions=[Dimension(id="GEO", concept=concept_of("GEO"), local_representation=cl)],
         )
         flow = Dataflow(
             id="DF_FILTER",

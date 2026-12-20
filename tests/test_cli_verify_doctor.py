@@ -63,7 +63,7 @@ def _observations(wc: sc.WorkingCopy) -> None:
         id="DSD_C",
         maintainer="TEST",
         name=InternationalString(en="DSD"),
-        dimensions=[sdmxlib.Dimension(id="FREQ", concept=concept_of("FREQ"), representation=cl)],
+        dimensions=[sdmxlib.Dimension(id="FREQ", concept=concept_of("FREQ"), local_representation=cl)],
     )
     flow = sdmxlib.Dataflow(id="DF_C", maintainer="TEST", name=InternationalString(en="Flow"), structure=dsd)
     reg = wc.registry

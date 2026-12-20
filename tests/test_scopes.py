@@ -461,8 +461,8 @@ def _make_sdmx_store() -> ScratchStore:
         maintainer="TEST",
         name=_i("Exchange Rate DSD"),
         dimensions=[
-            Dimension(id="GEO", concept=concept_of("GEO"), representation=geo_cl),
-            Dimension(id="FREQ", concept=concept_of("FREQ"), representation=freq_a),
+            Dimension(id="GEO", concept=concept_of("GEO"), local_representation=geo_cl),
+            Dimension(id="FREQ", concept=concept_of("FREQ"), local_representation=freq_a),
         ],
     )
     dsd2 = DataStructure(
@@ -470,8 +470,8 @@ def _make_sdmx_store() -> ScratchStore:
         maintainer="TEST",
         name=_i("GDP DSD"),
         dimensions=[
-            Dimension(id="GEO", concept=concept_of("GEO"), representation=geo_cl),
-            Dimension(id="FREQ", concept=concept_of("FREQ"), representation=freq_q),
+            Dimension(id="GEO", concept=concept_of("GEO"), local_representation=geo_cl),
+            Dimension(id="FREQ", concept=concept_of("FREQ"), local_representation=freq_q),
         ],
     )
     flow1 = Dataflow(id="DF_EXR", maintainer="TEST", name=_i("Exchange Rate"), structure=dsd1)
@@ -581,7 +581,7 @@ class TestCodelistsScopeEnrich:
             id="DSD_G",
             maintainer="TEST",
             name=_i("D"),
-            dimensions=[Dimension(id="GEO", concept=concept_of("GEO"), representation=geo)],
+            dimensions=[Dimension(id="GEO", concept=concept_of("GEO"), local_representation=geo)],
         )
         flow = Dataflow(id="DF_G", maintainer="TEST", name=_i("F"), structure=dsd)
         registry = InMemoryRegistry()
@@ -604,7 +604,7 @@ class TestCodelistsScopeEnrich:
             id="DSD_SA",
             maintainer="TEST",
             name=_i("D"),
-            dimensions=[Dimension(id="SA", concept=concept_of("SA"), representation=cl)],
+            dimensions=[Dimension(id="SA", concept=concept_of("SA"), local_representation=cl)],
         )
         flow = Dataflow(id="DF_SA", maintainer="TEST", name=_i("F"), structure=dsd)
         registry = InMemoryRegistry()

@@ -69,8 +69,8 @@ def _make_registry() -> tuple[InMemoryRegistry, str]:
         maintainer="TEST",
         name=_i("Test Data Structure"),
         dimensions=[
-            Dimension(id="GEO", concept=concept_of("GEO"), representation=geo_cl),
-            Dimension(id="FREQ", concept=concept_of("FREQ"), representation=freq_cl),
+            Dimension(id="GEO", concept=concept_of("GEO"), local_representation=geo_cl),
+            Dimension(id="FREQ", concept=concept_of("FREQ"), local_representation=freq_cl),
         ],
     )
     flow = Dataflow(
@@ -385,7 +385,7 @@ def _make_multi_hierarchy_registry() -> tuple[InMemoryRegistry, str, str]:
         id="DSD_GEO",
         maintainer="TEST",
         name=InternationalString(en="Geo DSD"),
-        dimensions=[Dimension(id="REF_AREA", concept=concept_of("REF_AREA"), representation=cl_area)],
+        dimensions=[Dimension(id="REF_AREA", concept=concept_of("REF_AREA"), local_representation=cl_area)],
     )
     flow = Dataflow(
         id="DF_GEO",
@@ -614,7 +614,7 @@ def _make_descent_registry(
         id="DSD_GEO",
         maintainer="TEST",
         name=InternationalString(en="Geo DSD"),
-        dimensions=[Dimension(id="REF_AREA", concept=concept_of("REF_AREA"), representation=cl_area)],
+        dimensions=[Dimension(id="REF_AREA", concept=concept_of("REF_AREA"), local_representation=cl_area)],
     )
     flow = Dataflow(
         id="DF_GEO",
@@ -887,7 +887,7 @@ def _make_wide_descent_registry(n_flows: int, n_prov: int, n_sub: int) -> InMemo
             maintainer="TEST",
             version="1.0",
             name=InternationalString(en="dsd"),
-            dimensions=[Dimension(id="REF_AREA", concept=concept_of("REF_AREA"), representation=cl)],
+            dimensions=[Dimension(id="REF_AREA", concept=concept_of("REF_AREA"), local_representation=cl)],
         )
         flow = Dataflow(
             id=f"DF{i:03d}",

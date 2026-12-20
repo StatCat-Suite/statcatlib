@@ -96,8 +96,8 @@ def _make_hierarchical_registry() -> InMemoryRegistry:
         maintainer="TEST",
         name=_i("Test DSD"),
         dimensions=[
-            Dimension(id="GEO", concept=concept_of("GEO"), representation=geo_cl),
-            Dimension(id="FREQ", concept=concept_of("FREQ"), representation=freq_cl),
+            Dimension(id="GEO", concept=concept_of("GEO"), local_representation=geo_cl),
+            Dimension(id="FREQ", concept=concept_of("FREQ"), local_representation=freq_cl),
         ],
     )
     flow = Dataflow(
@@ -450,7 +450,7 @@ def _store_with_excluded_leaf() -> ScratchStore:
         id="DSD_X",
         maintainer="TEST",
         name=_i("DSD"),
-        dimensions=[Dimension(id="GEO", concept=concept_of("GEO"), representation=geo_cl)],
+        dimensions=[Dimension(id="GEO", concept=concept_of("GEO"), local_representation=geo_cl)],
     )
     flow = Dataflow(id="DF_X", maintainer="TEST", name=_i("Flow", "Flux"), structure=dsd)
     registry = InMemoryRegistry()

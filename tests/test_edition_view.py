@@ -41,7 +41,7 @@ def _registry(label: str, *, excluded: bool) -> InMemoryRegistry:
         id="DSD_GEO",
         maintainer="TEST",
         name=InternationalString(en="DSD"),
-        dimensions=[sl.Dimension(id="GEO", concept=concept_of("GEO"), representation=cl)],
+        dimensions=[sl.Dimension(id="GEO", concept=concept_of("GEO"), local_representation=cl)],
     )
     flow = sl.Dataflow(id="DF_GEO", maintainer="TEST", name=InternationalString(en=f"Flow {label}"), structure=dsd)
     registry = InMemoryRegistry()
