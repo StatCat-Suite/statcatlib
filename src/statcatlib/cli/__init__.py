@@ -542,7 +542,7 @@ def verify_catalog(
     """Check a catalog's integrity: its Inventory and every edition it records.
 
     It reads the newest valid Inventory version and checks every leaf, every
-    manifest's SHA-256, each entry's routing fields and artefact records, every
+    manifest's SHA-256, each entry's routing fields, artefact records and canonical form, every
     file each manifest lists, the shared ``data/`` files included, each partial against its structure edition, and each
     structure edition's references (`statcatlib.diagnostics.verify_catalog`).
     It writes nothing. It exits 0 when everything checks, 1 on any finding,

@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 import msgspec
 import pytest
 from pytest_httpx import HTTPXMock
+from sdmxlib.edition import CANONICAL_FORM
 from sdmxlib.inventory import CATALOG_NAME, LiveInventory, PartialRecord, decode_catalog, encode, root_path
 
 from statcatlib import release
@@ -80,6 +81,7 @@ class TestRecording:
         assert entry.dataflows == ("urn:sdmx:org.sdmx.infomodel.datastructure.Dataflow=T:DF_A(1.0)",)
         assert isinstance(entry.pull_bytes, int)
         assert entry.pull_bytes > 0
+        assert entry.canonical_form == CANONICAL_FORM
         assert cat.entry("b", b).release_at is None
         assert (cat.full().leaf("a").lifecycle, cat.full().leaf("b").lifecycle) == ("revisable", "final")
 
@@ -408,6 +410,7 @@ class TestACanonicalFormChange:
 
         assert (report.folded, report.released, report.refused) == ((f"p/{new}",), (f"p/{new}",), ())
         assert cat.states("p") == {old: "live", new: "live"}
+        assert (cat.entry("p", old).canonical_form, cat.entry("p", new).canonical_form) == ("1", CANONICAL_FORM)
 
     def test_a_later_edition_is_compared_with_the_form_2_one(
         self, cat: ReleaseCatalog, monkeypatch: pytest.MonkeyPatch

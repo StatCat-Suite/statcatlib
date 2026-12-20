@@ -324,22 +324,24 @@ def _named(full: FullInventory | None, product_id: str, edition_id: str) -> bool
 
 
 def recorded_routing(fields: RoutingFields | None) -> _Routing:
-    """What a leaf entry records of *fields*: both routing fields and the artefact records, for every kind.
+    """What a leaf entry records of *fields*: both routing fields, the artefact records and the canonical form.
 
-    Every entry carries its manifest's artefact records (GH-125 part 4), so
-    the cross-product rules read another product's filled entry without its
-    manifest (`statcatlib.store.cross_product`).
+    Every entry carries its manifest's artefact records (GH-125 part 4) and
+    its ``canonical_form`` (GH-193), so the cross-product rules read another
+    product's filled entry without its manifest
+    (`statcatlib.store.cross_product`).
 
     Args:
         fields: The edition's `sdmxlib.inventory.routing_fields`, or ``None``
             to record none.
 
     Returns:
-        ``record``'s ``dataflows``, ``pull_bytes`` and ``artefacts``.
+        ``record``'s ``dataflows``, ``pull_bytes``, ``artefacts`` and
+        ``canonical_form``.
     """
     if fields is None:
-        return None, None, None
-    return fields.dataflows, fields.pull_bytes, fields.artefacts
+        return None, None, None, None
+    return fields.dataflows, fields.pull_bytes, fields.artefacts, fields.canonical_form
 
 
 def fold_lifecycle(leaf: Leaf | None, manifest: Manifest) -> Lifecycle:
@@ -435,7 +437,7 @@ def record_journalled(
     refused: dict[str, TransitionError] = {}
     gone = set(retired)
     for entry, sha, schema_version, kind in entries:
-        dataflows, pull_bytes, artefacts = recorded_routing((routing or {}).get(entry.edition_id))
+        dataflows, pull_bytes, artefacts, canonical_form = recorded_routing((routing or {}).get(entry.edition_id))
         try:
             current = record(
                 current,
@@ -452,6 +454,7 @@ def record_journalled(
                 artefacts=artefacts,
                 dataflows=dataflows,
                 pull_bytes=pull_bytes,
+                canonical_form=canonical_form,
             )
         except TransitionError as exc:
             held = next((e for e in (current.editions if current else ()) if e.edition_id == entry.edition_id), None)
@@ -546,8 +549,8 @@ type _Journalled = tuple[JournalEntry, str, str, Kind]
 """A journal entry with its edition's ``manifest_sha256``, ``schema_version`` and product kind."""
 
 
-type _Routing = tuple[tuple[str, ...] | None, int | None, Mapping[str, PartialRecord] | None]
-"""``record``'s ``dataflows``, ``pull_bytes`` and ``artefacts``."""
+type _Routing = tuple[tuple[str, ...] | None, int | None, Mapping[str, PartialRecord] | None, str | None]
+"""``record``'s ``dataflows``, ``pull_bytes``, ``artefacts`` and ``canonical_form``."""
 
 
 def _other_journals(products_dir: Path, product_id: str, exclude: Collection[str]) -> dict[str, list[JournalEntry]]:
@@ -1994,6 +1997,9 @@ class WorkingCopy:
     def _planned(self, full: FullInventory | None) -> Planned:
         """This working copy's provisional record on *full*, for the cross-product pre-check.
 
+        The entry records this sdmxlib's `CANONICAL_FORM`, the form the seal
+        will record, so the rules compare it with entries at that form.
+
         Args:
             full: The head.
 
@@ -2019,6 +2025,7 @@ class WorkingCopy:
                 embargo=full.embargo if full is not None else False,
                 now=datetime.now(UTC),
                 retired=retired,
+                canonical_form=CANONICAL_FORM,
             )
         except TransitionError as exc:
             raise InventoryRuleError.wrapping(exc, product=product_id, edition=self._edition_id) from exc
@@ -2178,7 +2185,7 @@ class WorkingCopy:
         product_id, edition_id = self._product_id, self._edition_id
         leaf = full.leaf(product_id) if full is not None and product_id in full.products() else None
         retired = {t.edition_id for t in full.retired if t.product_id == product_id} if full else set()
-        dataflows, pull_bytes, artefacts = recorded_routing(sealed.routing)
+        dataflows, pull_bytes, artefacts, canonical_form = recorded_routing(sealed.routing)
         try:
             return record(
                 leaf,
@@ -2195,6 +2202,7 @@ class WorkingCopy:
                 artefacts=artefacts,
                 dataflows=dataflows,
                 pull_bytes=pull_bytes,
+                canonical_form=canonical_form,
             )
         except TransitionError as exc:
             raise InventoryRuleError.wrapping(exc, product=product_id, edition=edition_id) from exc
