@@ -12,7 +12,7 @@ configuration (``[access]``, `statcatlib.jobs.AccessPolicy`):
    every sentinel assignment is in the listing.
 
 `AzureReaderListing` is the listing over Azure Resource Manager, through
-`httpx`. It needs one custom role on the release identity, assigned at the
+`httpx2`. It needs one custom role on the release identity, assigned at the
 storage account, with two actions:
 ``Microsoft.Authorization/roleAssignments/read`` and
 ``Microsoft.Authorization/roleDefinitions/read``. It reads no directory object,
@@ -35,7 +35,7 @@ import time
 from typing import TYPE_CHECKING, Protocol
 from urllib.parse import urlsplit
 
-import httpx
+import httpx2
 from attrs import frozen
 
 if TYPE_CHECKING:
@@ -320,7 +320,7 @@ class AzureReaderListing:
         A request that failed, or an answer that is not the documented JSON,
         raises `AccessListingError`.
         """
-        with httpx.Client(timeout=_TIMEOUT) as client:
+        with httpx2.Client(timeout=_TIMEOUT) as client:
             headers = {"Authorization": f"Bearer {self._arm_token()}"}
             found: dict[str, _Assignment] = {}
             for scope in self._listed:
@@ -345,7 +345,7 @@ class AzureReaderListing:
                     )
         return ReaderReport(assignment_ids=frozenset(one.assignment_id for one in found.values()), grants=tuple(grants))
 
-    def _assignments(self, client: httpx.Client, headers: Mapping[str, str], scope: str) -> list[_Assignment]:
+    def _assignments(self, client: httpx2.Client, headers: Mapping[str, str], scope: str) -> list[_Assignment]:
         """Every assignment that applies to *scope*, over every page."""
         url: str | None = f"{_ARM}{scope}/providers/Microsoft.Authorization/roleAssignments"
         params: dict[str, str] | None = {"$filter": "atScope()", "api-version": _API_VERSION}
@@ -388,7 +388,7 @@ class AzureReaderListing:
             scope=_text(properties, "scope", assignment_id),
         )
 
-    def _role(self, client: httpx.Client, headers: Mapping[str, str], guid: str) -> _Role:
+    def _role(self, client: httpx2.Client, headers: Mapping[str, str], guid: str) -> _Role:
         """The role definition *guid*, read at the storage account's scope."""
         what = f"the role definition {guid}"
         url = f"{_ARM}{self._account}/providers/Microsoft.Authorization/roleDefinitions/{guid}"
@@ -404,24 +404,24 @@ class AzureReaderListing:
 
     @staticmethod
     def _get(
-        client: httpx.Client, headers: Mapping[str, str], url: str, params: Mapping[str, str] | None, what: str
+        client: httpx2.Client, headers: Mapping[str, str], url: str, params: Mapping[str, str] | None, what: str
     ) -> dict[str, object]:
         """One GET with its retries, and the JSON object it answers with."""
-        response: httpx.Response | None = None
+        response: httpx2.Response | None = None
         for wait in (0.0, *_BACKOFF):
             if wait:
                 time.sleep(wait)
             try:
                 response = client.get(url, params=params, headers=dict(headers))
-            except httpx.HTTPError as exc:
+            except httpx2.HTTPError as exc:
                 msg = f"{what}: {type(exc).__name__}: {exc}"
                 raise AccessListingError(msg) from exc
-            if response.status_code != httpx.codes.TOO_MANY_REQUESTS and not response.is_server_error:
+            if response.status_code != httpx2.codes.TOO_MANY_REQUESTS and not response.is_server_error:
                 break
         if response is None or not response.is_success:
             status = "no answer" if response is None else f"HTTP {response.status_code}"
             hint = ""
-            if response is not None and response.status_code == httpx.codes.FORBIDDEN:
+            if response is not None and response.status_code == httpx2.codes.FORBIDDEN:
                 hint = (
                     "; the release identity needs the custom role with roleAssignments/read and "
                     "roleDefinitions/read at the storage account"

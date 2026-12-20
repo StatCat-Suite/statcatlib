@@ -5,6 +5,31 @@ statcatlib is pre-1.0, so a minor version may break; the
 [CHANGELOG](https://github.com/StatCat-Suite/statcatlib/blob/main/CHANGELOG.md)
 lists every change.
 
+## 0.25.0: httpx2 in place of httpx
+
+statcatlib requires `httpx2>=2.16.0` in place of `httpx>=0.28`
+([GH-188](https://github.com/StatCat-Suite/statcatlib/issues/188)), as
+sdmxlib does, so an install holds one HTTP stack. `httpx2` is Pydantic's fork
+of httpx 0.28.1, and its exception classes are separate from httpx's:
+`httpx2.HTTPStatusError` is no subclass of `httpx.HTTPError`.
+`CkanClient.package_search`, `CkanClient.alternate_languages`,
+`CkanClient.field_choices` and `ingest_ckan` now raise
+`httpx2.HTTPStatusError` for an HTTP error status, and `httpx2`'s transport
+errors, such as `httpx2.ConnectError` and `httpx2.TimeoutException`, for a
+failed request. Code that catches `httpx.HTTPError` or
+`httpx.HTTPStatusError` around them catches `httpx2.HTTPError` or
+`httpx2.HTTPStatusError` instead.
+
+httpx2 verifies TLS against the operating system's trust store on macOS and
+Windows, through `truststore`, and against OpenSSL's default CA file or
+directory on Linux. httpx 0.28 verified against `certifi`'s bundle.
+`SSL_CERT_FILE` and `SSL_CERT_DIR` still name a CA bundle in place of either.
+
+httpx2 logs each request line at INFO to the `httpx2` logger. statcatlib
+redacts the SAS signature in that logger's records, and `statcat
+build-index` lowers `httpx2` with the encoder libraries' loggers. A handler
+or filter configured for the `httpx` logger configures `httpx2` instead.
+
 ## 0.24.1: sdmxlib 0.100.3 and the canonical form in each leaf entry
 
 statcatlib requires `sdmxlib>=0.100.3,<0.101`. Every leaf entry statcatlib

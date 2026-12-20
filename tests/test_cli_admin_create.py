@@ -2,7 +2,7 @@
 
 ``az://`` builds an `AzureStore` that sends no request: every store call goes to
 a `MemoryStore` through a `RecordingOps`. The command reads no storage clock and
-asks for no token. `pytest-httpx` is active in every test, so a request to any
+asks for no token. `HttpMock` is active in every test, so a request to any
 real host fails the test.
 """
 
@@ -28,8 +28,9 @@ from tests._gc import RecordingOps
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from pytest_httpx import HTTPXMock
     from typer.testing import Result
+
+    from tests._http_mock import HttpMock
 
 pytestmark = pytest.mark.unit
 
@@ -74,9 +75,9 @@ class _Remote:
 
 
 @pytest.fixture(autouse=True)
-def _offline(httpx_mock: HTTPXMock) -> None:
-    """`pytest-httpx` answers every HTTP request in this module, and fails one it was given no answer for."""
-    del httpx_mock
+def _offline(http_mock: HttpMock) -> None:
+    """`HttpMock` answers every HTTP request in this module, and fails one it was given no answer for."""
+    del http_mock
 
 
 @pytest.fixture

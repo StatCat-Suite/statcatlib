@@ -101,7 +101,7 @@ design decisions in full. This file indexes the code contracts.
   `products/<product>/journal/` and the edition's `manifest.json`;
   statcatlib clears the journal entry once the edition is recorded.
 - Network access comes from SDMX registries (through sdmxlib) and the CKAN
-  Action API (`httpx`), from embedding model downloads when vector search
+  Action API (`httpx2`), from embedding model downloads when vector search
   is enabled, from the object store a `BlobLocation` names, and, for the release
   job's access check, from Azure Resource Manager.
 

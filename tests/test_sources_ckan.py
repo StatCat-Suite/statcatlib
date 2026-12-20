@@ -9,9 +9,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-import httpx
+import httpx2
 import pytest
-from pytest_httpx import HTTPXMock
 from sdmxlib import InternationalString
 
 import statcatlib as sc
@@ -27,6 +26,7 @@ from statcatlib.sources.ckan import (
     _parse_spatial,
     _parse_subjects,
 )
+from tests._http_mock import HttpMock
 from tests.conftest import ScratchStore, open_scratch, scratch_store, untyped
 
 pytestmark = pytest.mark.unit
@@ -113,13 +113,13 @@ _REGION_SCHEME = "https://open.canada.ca/data/scheming/dataset/geographic_region
 
 
 def _mock_schema(
-    httpx_mock: HTTPXMock, alternates: object = _ALTERNATES, fields: list[dict[str, Any]] | None = None
+    http_mock: HttpMock, alternates: object = _ALTERNATES, fields: list[dict[str, Any]] | None = None
 ) -> None:
     """Answer the dataset-schema request ``ingest_ckan`` makes after searching."""
     result: dict[str, Any] = {"dataset_type": "dataset", "alternate_languages": alternates}
     if fields is not None:
         result["dataset_fields"] = fields
-    httpx_mock.add_response(url=_SCHEMA_URL, json={"success": True, "result": result})
+    http_mock.add_response(url=_SCHEMA_URL, json={"success": True, "result": result})
 
 
 def _make_search_response(packages: list[dict[str, Any]], count: int | None = None) -> dict[str, Any]:
@@ -546,8 +546,8 @@ class TestCkanPackageToDataset:
 
 
 class TestCkanClient:
-    def test_package_search_returns_list(self, httpx_mock: HTTPXMock):
-        httpx_mock.add_response(
+    def test_package_search_returns_list(self, http_mock: HttpMock):
+        http_mock.add_response(
             url=f"{_SEARCH_URL}?q=%2A%3A%2A&rows=100&start=0",
             json=_make_search_response([_PKG]),
         )
@@ -556,8 +556,8 @@ class TestCkanClient:
         assert len(results) == 1
         assert results[0]["id"] == "abc-123"
 
-    def test_package_search_organization_filter(self, httpx_mock: HTTPXMock):
-        httpx_mock.add_response(
+    def test_package_search_organization_filter(self, http_mock: HttpMock):
+        http_mock.add_response(
             url=f"{_SEARCH_URL}?q=organization%3Astatcan-statcan&rows=5&start=0",
             json=_make_search_response([_PKG], count=1),
         )
@@ -565,9 +565,9 @@ class TestCkanClient:
             results = client.package_search(organization="statcan-statcan", rows=5)
         assert len(results) == 1
 
-    def test_package_search_stops_when_count_exhausted(self, httpx_mock: HTTPXMock):
+    def test_package_search_stops_when_count_exhausted(self, http_mock: HttpMock):
         # Portal claims count=1 so pagination should stop after first page
-        httpx_mock.add_response(
+        http_mock.add_response(
             url=f"{_SEARCH_URL}?q=%2A%3A%2A&rows=100&start=0",
             json=_make_search_response([_PKG], count=1),
         )
@@ -575,15 +575,15 @@ class TestCkanClient:
             results = client.package_search(rows=100)
         assert len(results) == 1
 
-    def test_package_search_paginates(self, httpx_mock: HTTPXMock):
+    def test_package_search_paginates(self, http_mock: HttpMock):
         pkg2 = {**_PKG, "id": "xyz-456"}
         # page_size = min(_ROWS_PER_PAGE=100, remaining=2) = 2 for first call.
         # First page returns only 1 result but count=2 → triggers a second call.
-        httpx_mock.add_response(
+        http_mock.add_response(
             url=f"{_SEARCH_URL}?q=%2A%3A%2A&rows=2&start=0",
             json=_make_search_response([_PKG], count=2),
         )
-        httpx_mock.add_response(
+        http_mock.add_response(
             url=f"{_SEARCH_URL}?q=%2A%3A%2A&rows=1&start=1",
             json=_make_search_response([pkg2], count=2),
         )
@@ -592,16 +592,16 @@ class TestCkanClient:
         assert len(results) == 2
         assert {r["id"] for r in results} == {"abc-123", "xyz-456"}
 
-    def test_get_raises_on_api_error(self, httpx_mock: HTTPXMock):
-        httpx_mock.add_response(
+    def test_get_raises_on_api_error(self, http_mock: HttpMock):
+        http_mock.add_response(
             url=f"{_SEARCH_URL}?q=%2A%3A%2A&rows=100&start=0",
             json={"success": False, "error": {"message": "Not found"}},
         )
         with CkanClient(_CKAN_BASE) as client, pytest.raises(RuntimeError, match="CKAN API error"):
             client.package_search()
 
-    def test_field_choices_is_a_concept_scheme(self, httpx_mock: HTTPXMock):
-        _mock_schema(httpx_mock, fields=[{"field_name": "title"}, _REGION_FIELD])
+    def test_field_choices_is_a_concept_scheme(self, http_mock: HttpMock):
+        _mock_schema(http_mock, fields=[{"field_name": "title"}, _REGION_FIELD])
         with CkanClient(_CKAN_BASE) as client:
             scheme = client.field_choices("geographic_region")
         assert scheme is not None
@@ -617,17 +617,17 @@ class TestCkanClient:
         [None, [{"field_name": "title"}], [{"field_name": "geographic_region", "choices": []}]],
         ids=["no-fields", "field-absent", "no-choices"],
     )
-    def test_field_choices_none_without_choices(self, httpx_mock: HTTPXMock, fields: list[dict[str, Any]] | None):
-        _mock_schema(httpx_mock, fields=fields)
+    def test_field_choices_none_without_choices(self, http_mock: HttpMock, fields: list[dict[str, Any]] | None):
+        _mock_schema(http_mock, fields=fields)
         with CkanClient(_CKAN_BASE) as client:
             assert client.field_choices("geographic_region") is None
 
-    def test_one_schema_request_serves_every_schema_read(self, httpx_mock: HTTPXMock):
-        _mock_schema(httpx_mock, fields=[_REGION_FIELD])
+    def test_one_schema_request_serves_every_schema_read(self, http_mock: HttpMock):
+        _mock_schema(http_mock, fields=[_REGION_FIELD])
         with CkanClient(_CKAN_BASE) as client:
             assert client.alternate_languages() == _ALTERNATES
             assert client.field_choices("geographic_region") is not None
-        assert len(httpx_mock.get_requests()) == 1
+        assert len(http_mock.get_requests()) == 1
 
 
 # ---------------------------------------------------------------------------
@@ -636,12 +636,12 @@ class TestCkanClient:
 
 
 class TestIngestCkan:
-    def test_ingests_datasets_into_store(self, httpx_mock: HTTPXMock):
-        httpx_mock.add_response(
+    def test_ingests_datasets_into_store(self, http_mock: HttpMock):
+        http_mock.add_response(
             url=f"{_SEARCH_URL}?q=%2A%3A%2A&rows=10&start=0",
             json=_make_search_response([_PKG], count=1),
         )
-        _mock_schema(httpx_mock)
+        _mock_schema(http_mock)
         store = open_scratch()
         datasets = sc.ingest_ckan(store, _CKAN_BASE, limit=10)
         assert len(datasets) == 1
@@ -649,64 +649,64 @@ class TestIngestCkan:
         assert retrieved is not None
         assert retrieved.title.as_dict().get("en") == "Labour Force Survey"
 
-    def test_counts_the_malformed_tags_it_dropped(self, httpx_mock: HTTPXMock, caplog: pytest.LogCaptureFixture):
+    def test_counts_the_malformed_tags_it_dropped(self, http_mock: HttpMock, caplog: pytest.LogCaptureFixture):
         pkg = {**_PKG, "title_translated": {"en": "Labour Force Survey", "not a tag": "x"}}
-        httpx_mock.add_response(
+        http_mock.add_response(
             url=f"{_SEARCH_URL}?q=%2A%3A%2A&rows=10&start=0",
             json=_make_search_response([pkg], count=1),
         )
-        _mock_schema(httpx_mock)
+        _mock_schema(http_mock)
         store = open_scratch()
         with caplog.at_level(logging.WARNING, logger="statcatlib.sources.ckan"):
             sc.ingest_ckan(store, _CKAN_BASE, limit=10)
         assert f"{_CKAN_BASE}: dropped 1 texts with malformed language tags: 'not a tag' (1)" in caplog.text
 
-    def test_returns_list_of_datasets(self, httpx_mock: HTTPXMock):
-        httpx_mock.add_response(
+    def test_returns_list_of_datasets(self, http_mock: HttpMock):
+        http_mock.add_response(
             url=f"{_SEARCH_URL}?q=%2A%3A%2A&rows=5&start=0",
             json=_make_search_response([_PKG], count=1),
         )
-        _mock_schema(httpx_mock)
+        _mock_schema(http_mock)
         store = open_scratch()
         datasets = sc.ingest_ckan(store, _CKAN_BASE, limit=5)
         assert isinstance(datasets, list)
         assert all(isinstance(d, sc.OpenDataset) for d in datasets)
 
-    def test_organization_filter_passed_to_client(self, httpx_mock: HTTPXMock):
-        httpx_mock.add_response(
+    def test_organization_filter_passed_to_client(self, http_mock: HttpMock):
+        http_mock.add_response(
             url=f"{_SEARCH_URL}?q=organization%3Astatcan-statcan&rows=10&start=0",
             json=_make_search_response([_PKG], count=1),
         )
-        _mock_schema(httpx_mock)
+        _mock_schema(http_mock)
         store = open_scratch()
         datasets = sc.ingest_ckan(store, _CKAN_BASE, organization="statcan-statcan", limit=10)
         assert len(datasets) == 1
 
-    def test_dataset_is_searchable_after_ingest(self, httpx_mock: HTTPXMock, tmp_path: Path):
+    def test_dataset_is_searchable_after_ingest(self, http_mock: HttpMock, tmp_path: Path):
         """An ingested CKAN dataset is findable by title once the working copy's index is built."""
         pytest.importorskip("lancedb", reason="search needs statcatlib[search]")
-        httpx_mock.add_response(
+        http_mock.add_response(
             url=f"{_SEARCH_URL}?q=%2A%3A%2A&rows=5&start=0",
             json=_make_search_response([_PKG], count=1),
         )
-        _mock_schema(httpx_mock)
+        _mock_schema(http_mock)
         with scratch_store(tmp_path / "catalog") as store:
             sc.ingest_ckan(store, _CKAN_BASE, limit=5)
             store.build_index()
             result = store.search("Labour Force Survey", lang="en")
         assert result.total >= 1
 
-    def test_ingest_is_idempotent(self, httpx_mock: HTTPXMock):
-        httpx_mock.add_response(
+    def test_ingest_is_idempotent(self, http_mock: HttpMock):
+        http_mock.add_response(
             url=f"{_SEARCH_URL}?q=%2A%3A%2A&rows=5&start=0",
             json=_make_search_response([_PKG], count=1),
         )
-        httpx_mock.add_response(
+        http_mock.add_response(
             url=f"{_SEARCH_URL}?q=%2A%3A%2A&rows=5&start=0",
             json=_make_search_response([_PKG], count=1),
         )
-        _mock_schema(httpx_mock)
-        _mock_schema(httpx_mock)
+        _mock_schema(http_mock)
+        _mock_schema(http_mock)
         store = open_scratch()
         sc.ingest_ckan(store, _CKAN_BASE, limit=5)
         sc.ingest_ckan(store, _CKAN_BASE, limit=5)
@@ -714,12 +714,12 @@ class TestIngestCkan:
         assert count == 1  # upsert, not duplicate
         assert len(store.language_alternates()) == 2  # recorded once, not twice
 
-    def test_records_declared_language_pairs(self, httpx_mock: HTTPXMock):
-        httpx_mock.add_response(
+    def test_records_declared_language_pairs(self, http_mock: HttpMock):
+        http_mock.add_response(
             url=f"{_SEARCH_URL}?q=%2A%3A%2A&rows=5&start=0",
             json=_make_search_response([_PKG], count=1),
         )
-        _mock_schema(httpx_mock)
+        _mock_schema(http_mock)
         store = open_scratch()
         sc.ingest_ckan(store, _CKAN_BASE, limit=5)
         assert store.language_alternates() == [
@@ -728,24 +728,24 @@ class TestIngestCkan:
         ]
 
     @pytest.mark.parametrize("status", [400, 404])
-    def test_portal_without_schema_records_no_pairs(self, httpx_mock: HTTPXMock, status: int):
+    def test_portal_without_schema_records_no_pairs(self, http_mock: HttpMock, status: int):
         """A portal without ckanext-scheming does not know the action; ingest still succeeds."""
-        httpx_mock.add_response(
+        http_mock.add_response(
             url=f"{_SEARCH_URL}?q=%2A%3A%2A&rows=5&start=0",
             json=_make_search_response([_PKG], count=1),
         )
-        httpx_mock.add_response(url=_SCHEMA_URL, status_code=status, json={"success": False})
+        http_mock.add_response(url=_SCHEMA_URL, status_code=status, json={"success": False})
         store = open_scratch()
         datasets = sc.ingest_ckan(store, _CKAN_BASE, limit=5)
         assert len(datasets) == 1
         assert store.language_alternates() == []
 
-    def test_declared_language_pairs_are_stored_lowercase(self, httpx_mock: HTTPXMock):
-        httpx_mock.add_response(
+    def test_declared_language_pairs_are_stored_lowercase(self, http_mock: HttpMock):
+        http_mock.add_response(
             url=f"{_SEARCH_URL}?q=%2A%3A%2A&rows=5&start=0",
             json=_make_search_response([_PKG], count=1),
         )
-        _mock_schema(httpx_mock, alternates={"EN": ["EN-t-FR"]})
+        _mock_schema(http_mock, alternates={"EN": ["EN-t-FR"]})
         store = open_scratch()
         sc.ingest_ckan(store, _CKAN_BASE, limit=5)
         assert store.language_alternates() == [
@@ -759,12 +759,12 @@ class TestIngestCkan:
             {"primary_tag": "en", "alternate_tag": "en-t-fr", "source": _CKAN_BASE},
         ]
 
-    def test_ingested_language_tags_are_stored_normalised(self, httpx_mock: HTTPXMock):
-        httpx_mock.add_response(
+    def test_ingested_language_tags_are_stored_normalised(self, http_mock: HttpMock):
+        http_mock.add_response(
             url=f"{_SEARCH_URL}?q=%2A%3A%2A&rows=5&start=0",
             json=_make_search_response([{**_PKG, "language": ["EN", "fr_CA"]}], count=1),
         )
-        _mock_schema(httpx_mock)
+        _mock_schema(http_mock)
         store = open_scratch()
         sc.ingest_ckan(store, _CKAN_BASE, limit=5)
         ds = store.get(sc.OpenDataset, "abc-123")
@@ -776,12 +776,12 @@ class TestIngestCkan:
         with scratch_store() as store, pytest.raises(TypeError, match=r"working_copy\(\)"):
             sc.ingest_ckan(untyped(store.view()), _CKAN_BASE, limit=5)
 
-    def test_schema_without_pairs_records_none(self, httpx_mock: HTTPXMock):
-        httpx_mock.add_response(
+    def test_schema_without_pairs_records_none(self, http_mock: HttpMock):
+        http_mock.add_response(
             url=f"{_SEARCH_URL}?q=%2A%3A%2A&rows=5&start=0",
             json=_make_search_response([_PKG], count=1),
         )
-        _mock_schema(httpx_mock, alternates=None)
+        _mock_schema(http_mock, alternates=None)
         store = open_scratch()
         sc.ingest_ckan(store, _CKAN_BASE, limit=5)
         assert store.language_alternates() == []
@@ -791,8 +791,8 @@ class TestIngestRegionCodes:
     """``geographic_region`` codes become identifiers labelled by their concepts (GH-83)."""
 
     @pytest.fixture
-    def store(self, httpx_mock: HTTPXMock) -> Iterator[ScratchStore]:
-        httpx_mock.add_response(
+    def store(self, http_mock: HttpMock) -> Iterator[ScratchStore]:
+        http_mock.add_response(
             url=f"{_SEARCH_URL}?q=%2A%3A%2A&rows=5&start=0",
             json=_make_search_response(
                 [
@@ -802,7 +802,7 @@ class TestIngestRegionCodes:
                 count=2,
             ),
         )
-        _mock_schema(httpx_mock, fields=[_REGION_FIELD])
+        _mock_schema(http_mock, fields=[_REGION_FIELD])
         with scratch_store() as store:
             sc.ingest_ckan(store, _CKAN_BASE, limit=5)
             yield store
@@ -846,12 +846,12 @@ class TestIngestRegionCodes:
         found = store.query(sc.OpenDataset).filter(q.has_spatial_key(key)).collect()
         assert [ds.identifier for ds in found] == ["qc"]
 
-    def test_free_text_regions_are_counted_under_the_hash_of_their_label(self, httpx_mock: HTTPXMock):
-        httpx_mock.add_response(
+    def test_free_text_regions_are_counted_under_the_hash_of_their_label(self, http_mock: HttpMock):
+        http_mock.add_response(
             url=f"{_SEARCH_URL}?q=%2A%3A%2A&rows=5&start=0",
             json=_make_search_response([{**_PKG, "geographic_region": ["10", "Nunavik"]}], count=1),
         )
-        _mock_schema(httpx_mock, fields=[_REGION_FIELD])
+        _mock_schema(http_mock, fields=[_REGION_FIELD])
         store = open_scratch()
         sc.ingest_ckan(store, _CKAN_BASE, limit=5)
         nunavik = _key({"und": "Nunavik"})
@@ -862,14 +862,14 @@ class TestIngestRegionCodes:
         found = store.query(sc.OpenDataset).filter(q.has_spatial("Nunavik", lang="und")).collect()
         assert [ds.identifier for ds in found] == ["abc-123"]
 
-    def test_a_failed_schema_request_raises(self, httpx_mock: HTTPXMock):
+    def test_a_failed_schema_request_raises(self, http_mock: HttpMock):
         """A 503 is reported: read as "no schema" it would store region codes as text."""
-        httpx_mock.add_response(
+        http_mock.add_response(
             url=f"{_SEARCH_URL}?q=%2A%3A%2A&rows=5&start=0",
             json=_make_search_response([_PKG], count=1),
         )
-        httpx_mock.add_response(url=_SCHEMA_URL, status_code=503)
-        with pytest.raises(httpx.HTTPStatusError, match="503"):
+        http_mock.add_response(url=_SCHEMA_URL, status_code=503)
+        with pytest.raises(httpx2.HTTPStatusError, match="503"):
             sc.ingest_ckan(open_scratch(), _CKAN_BASE, limit=5)
 
 

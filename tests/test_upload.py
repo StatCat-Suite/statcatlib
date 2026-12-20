@@ -12,11 +12,10 @@ from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, override
 
-import httpx
+import httpx2
 import pytest
 from obstore.exceptions import AlreadyExistsError, PreconditionError
 from obstore.store import AzureStore, MemoryStore, S3Store
-from pytest_httpx import HTTPXMock
 from sdmxlib.edition import MANIFEST_NAME, ManifestError, RemoteFile, check_edition, read_manifest
 
 from statcatlib import upload as upload_module
@@ -30,6 +29,7 @@ from statcatlib.upload import (
     _upload,
     upload_edition,
 )
+from tests._http_mock import HttpMock
 from tests.conftest import sealed_data_edition, sealed_referring_edition
 from tests.stores._stores import RecordingOps
 
@@ -402,9 +402,9 @@ def _capture_check(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
 
 class TestUploadEdition:
     def test_the_bearer_path_end_to_end_over_a_stubbed_azure(
-        self, edition_dir, store, ops, httpx_mock: HTTPXMock
+        self, edition_dir, store, ops, http_mock: HttpMock
     ) -> None:
-        """`upload_edition` builds the real client; the bytes go to a `MemoryStore`, the digests to `pytest-httpx`."""
+        """`upload_edition` builds the real client; the bytes go to a `MemoryStore`, the digests to `HttpMock`."""
         base = "https://acct.blob.core.windows.net/catalogs/stc/"
         memory = MemoryRest(store)
 
@@ -412,10 +412,12 @@ class TestUploadEdition:
             found = memory.head(str(request.url).removeprefix(base))
             assert request.headers["authorization"] == "Bearer the-token"
             if found is None:
-                return httpx.Response(404)
-            return httpx.Response(200, headers={"Content-Length": str(found.size), "Content-MD5": found.digests["md5"]})
+                return httpx2.Response(404)
+            return httpx2.Response(
+                200, headers={"Content-Length": str(found.size), "Content-MD5": found.digests["md5"]}
+            )
 
-        httpx_mock.add_callback(answer, method="HEAD", is_reusable=True)
+        http_mock.add_callback(answer, method="HEAD", is_reusable=True)
         identity = TokenIdentity(lambda: {"token": "the-token", "expires_at": None})
         azure = AzureStore("catalogs", prefix="stc", account_name="acct", credential_provider=identity)
 

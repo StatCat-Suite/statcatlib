@@ -18,7 +18,6 @@ import pytest
 from azure.core.exceptions import ClientAuthenticationError
 from obstore.exceptions import GenericError
 from obstore.store import from_url as _from_url
-from pytest_httpx import HTTPXMock
 from sdmxlib.edition import Finding, ManifestError
 from typer.testing import CliRunner
 
@@ -26,6 +25,7 @@ from statcatlib import cli
 from statcatlib.cli import app
 from statcatlib.store.blob import BlobLocation, BlobStoreError, TokenIdentity
 from statcatlib.upload import UploadCheckError, UploadReport
+from tests._http_mock import HttpMock
 
 if TYPE_CHECKING:
     from obstore.store import ClientConfig, ObjectStore
@@ -377,7 +377,7 @@ class TestExit2:
     @pytest.mark.parametrize("value", ["https://elsewhere.example", ""], ids=["set", "empty"])
     @pytest.mark.parametrize("name", _MIXED_CASE)
     def test_a_mixed_case_spelling_is_refused_as_spelled(
-        self, tmp_path: Path, env, captured, httpx_mock: HTTPXMock, name: str, value: str
+        self, tmp_path: Path, env, captured, http_mock: HttpMock, name: str, value: str
     ) -> None:
         def untouched(*_args: object, **_kwargs: object) -> None:
             pytest.fail("the refusal comes first")
@@ -391,7 +391,7 @@ class TestExit2:
         assert name in output
         assert name.upper() not in output
         assert captured == []
-        assert httpx_mock.get_requests() == []
+        assert http_mock.get_requests() == []
 
     def test_the_message_names_only_the_variables_that_are_set(self, tmp_path: Path, env, captured) -> None:
         env.setenv("AZURE_ENDPOINT", "https://elsewhere.example")
@@ -405,7 +405,7 @@ class TestExit2:
     @pytest.mark.parametrize("value", ["secret-value", ""], ids=["set", "empty"])
     @pytest.mark.parametrize("name", _REFUSED)
     def test_a_refusal_builds_no_credential_or_store_and_sends_nothing(
-        self, tmp_path: Path, env, captured, httpx_mock: HTTPXMock, name: str, value: str
+        self, tmp_path: Path, env, captured, http_mock: HttpMock, name: str, value: str
     ) -> None:
         def untouched(*_args: object, **_kwargs: object) -> None:
             pytest.fail("the refusal comes first")
@@ -418,7 +418,7 @@ class TestExit2:
         self._refused(tmp_path, "az://c")
 
         assert captured == []
-        assert httpx_mock.get_requests() == []
+        assert http_mock.get_requests() == []
 
     @pytest.mark.parametrize("module", ["azure.identity", "obstore.auth.azure", "obstore.store"])
     def test_a_missing_extra(self, tmp_path: Path, env, captured, module: str) -> None:
@@ -438,7 +438,7 @@ class TestExit2:
     @pytest.mark.parametrize("value", ["junk", ""], ids=["junk", "empty"])
     @pytest.mark.parametrize("name", ["AZURE_DISABLE_TAGGING", "AZURE_Disable_Tagging"])
     def test_a_value_obstore_cannot_parse_exits_2_and_sends_nothing(
-        self, tmp_path: Path, env, captured, httpx_mock: HTTPXMock, name: str, value: str
+        self, tmp_path: Path, env, captured, http_mock: HttpMock, name: str, value: str
     ) -> None:
         """obstore 0.12.1 raises `GenericError` from the store build; the command names the variable."""
         env.setattr("azure.identity.DefaultAzureCredential", _Untouched)
@@ -450,7 +450,7 @@ class TestExit2:
         assert f"{name} takes true or false" in output
         assert "Traceback" not in output
         assert captured == []
-        assert httpx_mock.get_requests() == []
+        assert http_mock.get_requests() == []
 
     def test_a_missing_directory(self, tmp_path: Path, captured) -> None:
         result = runner.invoke(app, ["upload", str(tmp_path / "nothing"), "az://c"])

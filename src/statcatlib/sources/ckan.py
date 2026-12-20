@@ -28,7 +28,7 @@ from contextvars import ContextVar
 from datetime import datetime
 from typing import TYPE_CHECKING, Self
 
-import httpx
+import httpx2
 from sdmxlib import InternationalString, InvalidTagError, normalize_tag
 
 from statcatlib.model.agents import Agent
@@ -109,7 +109,7 @@ class CkanClient:
 
     def __init__(self, base_url: str, *, timeout: float = 30.0) -> None:
         self._base = base_url.rstrip("/")
-        self._client = httpx.Client(timeout=timeout)
+        self._client = httpx2.Client(timeout=timeout)
         self._schemas: dict[str, Mapping[str, object] | None] = {}
 
     def package_search(
@@ -177,7 +177,7 @@ class CkanClient:
             Each primary tag mapped to its alternate tags. Empty when the
             portal has no scheming schema or the schema declares no pairs. A
             schema request failing with a status other than 400 or 404
-            raises `httpx.HTTPStatusError` (`_schema`).
+            raises `httpx2.HTTPStatusError` (`_schema`).
         """
         schema = self._schema(dataset_type)
         if schema is None:
@@ -213,7 +213,7 @@ class CkanClient:
             The scheme, labelled with the field's label. ``None`` when the
             portal has no scheming schema, or the field is absent or has no
             choices. A schema request failing with a status other than 400 or
-            404 raises `httpx.HTTPStatusError` (`_schema`).
+            404 raises `httpx2.HTTPStatusError` (`_schema`).
         """
         schema = self._schema(dataset_type)
         if schema is None:
@@ -255,13 +255,13 @@ class CkanClient:
             it unsuccessful.
 
         Raises:
-            httpx.HTTPStatusError: The schema request failed with any other
+            httpx2.HTTPStatusError: The schema request failed with any other
                 status, such as a 503.
         """
         if dataset_type not in self._schemas:
             try:
                 schema = self._get("scheming_dataset_schema_show", {"type": dataset_type})
-            except httpx.HTTPStatusError as exc:
+            except httpx2.HTTPStatusError as exc:
                 # 400 or 404: the portal does not know the action. Any other
                 # status is a failure to report; read as "no schema", it would
                 # store region codes as text without a word.

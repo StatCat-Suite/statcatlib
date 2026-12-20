@@ -1,7 +1,7 @@
 """`ReleaseJob.run` over a `MemoryStore`: its steps, their isolation, the access check and retirement (D1, D8, D9).
 
 The listing is a `FakeListing`, except where `AzureReaderListing` and the storage
-clock are answered by `pytest-httpx`, which fails any request it was given no
+clock are answered by `HttpMock`, which fails any request it was given no
 answer for. No test here reaches Azure.
 """
 
@@ -16,7 +16,6 @@ import attrs
 import msgspec
 import pytest
 from obstore.store import AzureStore
-from pytest_httpx import HTTPXMock
 from sdmxlib.inventory import (
     CATALOG_NAME,
     CURRENT_NAME,
@@ -35,6 +34,7 @@ from statcatlib.release import ReleaseJob, ReleaseReport
 from statcatlib.store.blob import BlobInventoryStorage, BlobLocation, BlobStoreError
 from statcatlib.store.inventory import InventoryWriteRefusedError
 from tests._fakes import ACCOUNT, SENTINEL, grant
+from tests._http_mock import HttpMock
 from tests._release import PODS, RELEASE_JOB, URI, ReleaseCatalog, artefact, config
 
 pytestmark = pytest.mark.unit
@@ -51,9 +51,9 @@ _ASSIGNMENTS = (
 
 
 @pytest.fixture(autouse=True)
-def _offline(httpx_mock: HTTPXMock) -> None:
-    """`pytest-httpx` answers every HTTP request in this module, and fails one it was given no answer for."""
-    del httpx_mock
+def _offline(http_mock: HttpMock) -> None:
+    """`HttpMock` answers every HTTP request in this module, and fails one it was given no answer for."""
+    del http_mock
 
 
 @pytest.fixture
@@ -79,11 +79,11 @@ def _azure_location(cat: ReleaseCatalog) -> BlobLocation:
 
 class TestStart:
     def test_a_clock_ahead_of_the_storage_clock_stops_the_run_before_any_write(
-        self, cat: ReleaseCatalog, httpx_mock: HTTPXMock
+        self, cat: ReleaseCatalog, http_mock: HttpMock
     ) -> None:
         cat.upload("p")
         behind = format_datetime(datetime.now(UTC) - timedelta(minutes=5), usegmt=True)
-        httpx_mock.add_response(method="HEAD", url=_ENDPOINT, headers={"Date": behind})
+        http_mock.add_response(method="HEAD", url=_ENDPOINT, headers={"Date": behind})
         location = _azure_location(cat)
         job = ReleaseJob(location, config(), rest=cat.rest, listing=cat.listing)
 
@@ -94,12 +94,10 @@ class TestStart:
         assert cat.listing.calls == 0
         assert not cat.writer.has_version()
 
-    def test_the_storage_clock_is_the_time_each_version_records(
-        self, cat: ReleaseCatalog, httpx_mock: HTTPXMock
-    ) -> None:
+    def test_the_storage_clock_is_the_time_each_version_records(self, cat: ReleaseCatalog, http_mock: HttpMock) -> None:
         cat.upload("p")
         ahead = (datetime.now(UTC) + timedelta(minutes=3)).replace(microsecond=0)
-        httpx_mock.add_response(
+        http_mock.add_response(
             method="HEAD", url=_ENDPOINT, headers={"Date": format_datetime(ahead, usegmt=True)}, is_reusable=True
         )
         location = _azure_location(cat)
@@ -112,8 +110,8 @@ class TestStart:
         assert root.created_at == ahead
         assert cat.full().entries("p")[0].state_changed_at == ahead
 
-    def test_an_unreadable_storage_clock_stops_the_run(self, cat: ReleaseCatalog, httpx_mock: HTTPXMock) -> None:
-        httpx_mock.add_response(method="HEAD", url=_ENDPOINT)
+    def test_an_unreadable_storage_clock_stops_the_run(self, cat: ReleaseCatalog, http_mock: HttpMock) -> None:
+        http_mock.add_response(method="HEAD", url=_ENDPOINT)
         job = ReleaseJob(_azure_location(cat), config(), rest=cat.rest, listing=cat.listing)
 
         with pytest.raises(InventoryWriteRefusedError, match="no readable Date header"):
@@ -299,10 +297,10 @@ class TestAccess:
         assert unchecked["detail"] == {"errors": ["the role assignments: ConnectTimeout"], "missing_sentinels": []}
         assert _events(caplog, "access.mismatch") == []
 
-    def test_a_403_from_resource_manager_skips_the_release(self, cat: ReleaseCatalog, httpx_mock: HTTPXMock) -> None:
+    def test_a_403_from_resource_manager_skips_the_release(self, cat: ReleaseCatalog, http_mock: HttpMock) -> None:
         due, bad = self._due(cat)
         new = cat.upload("new")
-        httpx_mock.add_response(url=_ASSIGNMENTS, status_code=403)
+        http_mock.add_response(url=_ASSIGNMENTS, status_code=403)
         real = AzureReaderListing(ACCOUNT, "catalogs", arm_token=lambda: "arm-token")
         job = ReleaseJob(
             cat.location, config(), rest=cat.rest, listing=real, storage=cat.storage("release", plain=False)

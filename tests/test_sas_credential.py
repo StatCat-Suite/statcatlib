@@ -15,7 +15,6 @@ import obstore
 import pytest
 from obstore.exceptions import GenericError
 from obstore.store import AzureStore
-from pytest_httpx import HTTPXMock
 from sdmxlib.edition import RemoteFile
 from typer.testing import CliRunner
 
@@ -31,6 +30,7 @@ from statcatlib.store.blob import (
     _store_faults,
 )
 from statcatlib.upload import UploadReport, upload_edition
+from tests._http_mock import HttpMock
 
 pytestmark = pytest.mark.unit
 
@@ -46,8 +46,8 @@ def _sas_location(sas: str = _SAS) -> BlobLocation:
 
 class TestTheDigestRead:
     @pytest.mark.parametrize("given", [_SAS, f"?{_SAS}"])
-    def test_it_signs_with_the_sas_query_and_sends_no_bearer(self, httpx_mock: HTTPXMock, given: str) -> None:
-        httpx_mock.add_response(
+    def test_it_signs_with_the_sas_query_and_sends_no_bearer(self, http_mock: HttpMock, given: str) -> None:
+        http_mock.add_response(
             method="HEAD", url=f"{_URL}?{_SAS}", headers={"Content-Length": "12", "Content-MD5": "abc="}
         )
 
@@ -55,7 +55,7 @@ class TestTheDigestRead:
             found = rest.head("products/p/e/manifest.json")
 
         assert found == RemoteFile(12, {"md5": "abc="})
-        request = httpx_mock.get_request()
+        request = http_mock.get_request()
         assert request is not None
         assert "authorization" not in request.headers
         assert request.headers["x-ms-version"] == "2023-11-03"
@@ -131,21 +131,20 @@ _REQUESTS: list[tuple[str, Callable[[AzureStore], object]]] = [
 class TestTheSignatureStaysOutOfMessages:
     """No message or log line carries the SAS signature (``sig=abc%2Bdef%3D``)."""
 
-    def test_the_digest_reads_log_line_redacts_it(
-        self, httpx_mock: HTTPXMock, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        httpx_mock.add_response(method="HEAD", url=f"{_URL}?{_SAS}", headers={"Content-Length": "1"})
+    def test_the_digest_reads_log_line_redacts_it(self, http_mock: HttpMock, caplog: pytest.LogCaptureFixture) -> None:
+        http_mock.add_response(method="HEAD", url=f"{_URL}?{_SAS}", headers={"Content-Length": "1"})
 
-        with caplog.at_level(logging.INFO, logger="httpx"), AzureBlobRest(_sas_location()) as rest:
+        with caplog.at_level(logging.INFO, logger="httpx2"), AzureBlobRest(_sas_location()) as rest:
             rest.head("products/p/e/manifest.json")
 
+        lines = [record for record in caplog.records if record.getMessage().startswith("HTTP Request: HEAD")]
+        assert [record.name for record in lines] == ["httpx2"]
+        assert "sig=REDACTED" in lines[0].getMessage()
         logged = "\n".join(record.getMessage() for record in caplog.records)
-        assert "HTTP Request: HEAD" in logged
-        assert "sig=REDACTED" in logged
         assert "abc%2Bdef" not in logged
 
-    def test_a_refused_digest_read_names_the_status_alone(self, httpx_mock: HTTPXMock) -> None:
-        httpx_mock.add_response(method="HEAD", url=f"{_URL}?{_SAS}", status_code=403)
+    def test_a_refused_digest_read_names_the_status_alone(self, http_mock: HttpMock) -> None:
+        http_mock.add_response(method="HEAD", url=f"{_URL}?{_SAS}", status_code=403)
 
         with AzureBlobRest(_sas_location()) as rest, pytest.raises(BlobStoreError) as raised:
             rest.head("products/p/e/manifest.json")

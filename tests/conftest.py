@@ -21,6 +21,7 @@ from sdmxlib.model.concept import Concept
 from sdmxlib.model.urn import SdmxUrn
 
 import statcatlib as sc
+from tests._http_mock import HttpMock, install
 
 if TYPE_CHECKING:
     import duckdb
@@ -75,6 +76,14 @@ def _close_scratch_stores() -> Iterator[None]:
     for scratch in _OPENED[start:]:
         scratch.close()
     del _OPENED[start:]
+
+
+@pytest.fixture
+def http_mock(monkeypatch: pytest.MonkeyPatch) -> Iterator[HttpMock]:
+    """Answer the test's `httpx2` requests from registered responses, and fail on one left unanswered or unused."""
+    mock = install(monkeypatch)
+    yield mock
+    mock.check()
 
 
 def open_scratch(path: Path | None = None, product: str = "p", **options: Any) -> ScratchStore:

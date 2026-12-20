@@ -447,7 +447,7 @@ re-exported from `statcatlib`. `statcat release` runs it.
 ### `access.py`
 
 The release job's access precondition (Phase 5 D8), imported from
-`statcatlib.access`. `httpx`, the standard library and `attrs` only.
+`statcatlib.access`. `httpx2`, the standard library and `attrs` only.
 
 - `ReaderListing` (a `Protocol`): `readers() -> ReaderReport`, raising
   `AccessListingError` (`RuntimeError`) when the listing cannot be made.
@@ -882,7 +882,7 @@ creates no macro, so it runs on a read-only connection.
 - The release job: `tests/test_release_fold.py`, `tests/test_release_step.py` and
   `tests/test_release_job.py` (every step over a `MemoryStore`, with the catalog of
   `tests/_release.py` and the fakes of `tests/_fakes.py`),
-  `tests/test_access_listing.py` (`AzureReaderListing` through `pytest-httpx`, and
+  `tests/test_access_listing.py` (`AzureReaderListing` through `HttpMock`, and
   `check_access`), `tests/test_cli_release.py` and, against Azurite,
   `tests/stores/test_release_job.py` (the 200-table release, the reference check, a
   crash, a fork and its discard, a restore).

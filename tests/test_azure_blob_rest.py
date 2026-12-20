@@ -1,16 +1,16 @@
-"""`AzureBlobRest.head`: the bearer path, with `pytest-httpx`. The real-account checklist proves it on Azure (W9)."""
+"""`AzureBlobRest.head`: the bearer path, with `HttpMock`. The real-account checklist proves it on Azure (W9)."""
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
 
-import httpx
+import httpx2
 import pytest
 from obstore.store import AzureStore, MemoryStore, ObjectStore, S3Store
-from pytest_httpx import HTTPXMock
 from sdmxlib.edition import RemoteFile
 
 from statcatlib.store.blob import AzureBlobRest, BlobLocation, BlobStoreError, TokenIdentity
+from tests._http_mock import HttpMock
 
 pytestmark = pytest.mark.unit
 
@@ -26,28 +26,28 @@ def _rest(*, prefix: str | None = "stc") -> AzureBlobRest:
     return AzureBlobRest(BlobLocation("az://catalogs/stc/", store))
 
 
-def test_it_sends_the_token_and_version_and_reads_the_size_and_md5(httpx_mock: HTTPXMock) -> None:
-    httpx_mock.add_response(method="HEAD", url=_URL, headers={"Content-Length": "12", "Content-MD5": "abc="})
+def test_it_sends_the_token_and_version_and_reads_the_size_and_md5(http_mock: HttpMock) -> None:
+    http_mock.add_response(method="HEAD", url=_URL, headers={"Content-Length": "12", "Content-MD5": "abc="})
 
     with _rest() as rest:
         found = rest.head("products/p/e/manifest.json")
 
     assert found == RemoteFile(12, {"md5": "abc="})
-    request = httpx_mock.get_request()
+    request = http_mock.get_request()
     assert request is not None
     assert request.headers["authorization"] == "Bearer the-token"
     assert request.headers["x-ms-version"] == "2023-11-03"
 
 
-def test_a_blob_with_no_kept_digest_reports_none(httpx_mock: HTTPXMock) -> None:
-    httpx_mock.add_response(method="HEAD", url=_URL, headers={"Content-Length": "12"})
+def test_a_blob_with_no_kept_digest_reports_none(http_mock: HttpMock) -> None:
+    http_mock.add_response(method="HEAD", url=_URL, headers={"Content-Length": "12"})
 
     with _rest() as rest:
         assert rest.head("products/p/e/manifest.json") == RemoteFile(12)
 
 
-def test_a_404_is_none(httpx_mock: HTTPXMock) -> None:
-    httpx_mock.add_response(method="HEAD", url=_URL, status_code=404)
+def test_a_404_is_none(http_mock: HttpMock) -> None:
+    http_mock.add_response(method="HEAD", url=_URL, status_code=404)
 
     with _rest() as rest:
         assert rest.head("products/p/e/manifest.json") is None
@@ -55,9 +55,9 @@ def test_a_404_is_none(httpx_mock: HTTPXMock) -> None:
 
 @pytest.mark.parametrize("status", [400, 401, 403, 409, 500, 503])
 def test_any_other_status_raises_so_a_missing_role_never_reads_as_a_missing_file(
-    httpx_mock: HTTPXMock, status: int
+    http_mock: HttpMock, status: int
 ) -> None:
-    httpx_mock.add_response(method="HEAD", url=_URL, status_code=status)
+    http_mock.add_response(method="HEAD", url=_URL, status_code=status)
 
     with _rest() as rest, pytest.raises(BlobStoreError, match=f"HTTP {status}") as caught:
         rest.head("products/p/e/manifest.json")
@@ -66,29 +66,29 @@ def test_any_other_status_raises_so_a_missing_role_never_reads_as_a_missing_file
     assert "the-token" not in str(caught.value)
 
 
-def test_a_transport_failure_raises(httpx_mock: HTTPXMock) -> None:
-    httpx_mock.add_exception(httpx.ConnectError("refused"))
+def test_a_transport_failure_raises(http_mock: HttpMock) -> None:
+    http_mock.add_exception(httpx2.ConnectError("refused"))
 
     with _rest() as rest, pytest.raises(BlobStoreError, match="ConnectError"):
         rest.head("products/p/e/manifest.json")
 
 
-def test_an_unreadable_size_raises(httpx_mock: HTTPXMock) -> None:
-    httpx_mock.add_response(method="HEAD", url=_URL, headers={"Content-Length": "many"})
+def test_an_unreadable_size_raises(http_mock: HttpMock) -> None:
+    http_mock.add_response(method="HEAD", url=_URL, headers={"Content-Length": "many"})
 
     with _rest() as rest, pytest.raises(BlobStoreError, match="Content-Length"):
         rest.head("products/p/e/manifest.json")
 
 
-def test_a_path_is_quoted_and_a_store_with_no_prefix_has_none(httpx_mock: HTTPXMock) -> None:
+def test_a_path_is_quoted_and_a_store_with_no_prefix_has_none(http_mock: HttpMock) -> None:
     url = "https://acct.blob.core.windows.net/catalogs/products/p/a%20b%3Dc.parquet"
-    httpx_mock.add_response(method="HEAD", url=url, headers={"Content-Length": "1"})
+    http_mock.add_response(method="HEAD", url=url, headers={"Content-Length": "1"})
 
     with _rest(prefix=None) as rest:
         assert rest.head("products/p/a b=c.parquet") == RemoteFile(1)
 
 
-def test_a_custom_endpoint_is_used(httpx_mock: HTTPXMock) -> None:
+def test_a_custom_endpoint_is_used(http_mock: HttpMock) -> None:
     store = AzureStore(
         "catalogs",
         account_name="acct",
@@ -96,7 +96,7 @@ def test_a_custom_endpoint_is_used(httpx_mock: HTTPXMock) -> None:
         credential_provider=TokenIdentity(_provider),
         client_options={"allow_http": True},
     )
-    httpx_mock.add_response(method="HEAD", url="http://127.0.0.1:1/acct/catalogs/x", headers={"Content-Length": "1"})
+    http_mock.add_response(method="HEAD", url="http://127.0.0.1:1/acct/catalogs/x", headers={"Content-Length": "1"})
 
     with AzureBlobRest(BlobLocation("az://catalogs/", store)) as rest:
         assert rest.head("x") == RemoteFile(1)

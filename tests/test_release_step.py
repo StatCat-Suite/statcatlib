@@ -8,7 +8,6 @@ from typing import Any
 
 import msgspec
 import pytest
-from pytest_httpx import HTTPXMock
 
 from statcatlib.jobs import _EVENT_ATTRIBUTE
 from statcatlib.release import (
@@ -21,6 +20,7 @@ from statcatlib.release import (
     refusal_record,
 )
 from tests._fakes import grant
+from tests._http_mock import HttpMock
 from tests._release import PODS, RELEASE_JOB, ReleaseCatalog, artefact
 
 pytestmark = pytest.mark.unit
@@ -33,9 +33,9 @@ _DSD = "urn:sdmx:org.sdmx.infomodel.datastructure.DataStructure=T:DSD_SHARED(1.0
 
 
 @pytest.fixture(autouse=True)
-def _offline(httpx_mock: HTTPXMock) -> None:
-    """`pytest-httpx` answers every HTTP request in this module, and fails one it was given no answer for."""
-    del httpx_mock
+def _offline(http_mock: HttpMock) -> None:
+    """`HttpMock` answers every HTTP request in this module, and fails one it was given no answer for."""
+    del http_mock
 
 
 @pytest.fixture

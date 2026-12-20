@@ -58,7 +58,7 @@ from pathlib import PurePath
 from typing import TYPE_CHECKING, Self, cast, override
 from urllib.parse import quote, urlsplit
 
-import httpx
+import httpx2
 from attrs import Factory, field, frozen
 from sdmxlib.edition import MANIFEST_NAME, ManifestError, RemoteFile, decode_manifest, edition_files
 from sdmxlib.inventory import CURRENT_NAME, Current, InventoryError, decode_current, encode, sha256_hex
@@ -116,9 +116,9 @@ _SAS_SIGNATURE = re.compile(r"(?i)([?&]sig=)[^&\s\"']+")
 class _RedactSas(logging.Filter):
     """Replace a SAS signature in a log record's message with ``REDACTED``.
 
-    httpx logs each request's full URL at INFO, and `AzureBlobRest` signs with a
-    SAS in that URL's query. `obstore` writes ``REDACTED`` in place of its URLs
-    itself.
+    httpx2 logs each request's full URL at INFO to the ``httpx2`` logger, and
+    `AzureBlobRest` signs with a SAS in that URL's query. `obstore` writes
+    ``REDACTED`` in place of its URLs itself.
     """
 
     @override
@@ -132,8 +132,8 @@ class _RedactSas(logging.Filter):
 
 
 def _redact_httpx_log() -> None:
-    """Attach one `_RedactSas` to the ``httpx`` logger, the logger its request lines go to."""
-    logger = logging.getLogger("httpx")
+    """Attach one `_RedactSas` to the ``httpx2`` logger, the logger its request lines go to."""
+    logger = logging.getLogger("httpx2")
     if not any(isinstance(found, _RedactSas) for found in logger.filters):
         logger.addFilter(_RedactSas())
 
@@ -413,7 +413,7 @@ class AzureBlobRest:
         parts = [_endpoint(self._store).rstrip("/"), quote(str(config["container_name"]))]
         self._base = "/".join([*parts, *([quote(prefix)] if prefix else [])])
         _redact_httpx_log()
-        self._client = httpx.Client(timeout=_REST_TIMEOUT)
+        self._client = httpx2.Client(timeout=_REST_TIMEOUT)
 
     def __enter__(self) -> Self:
         return self
@@ -428,7 +428,7 @@ class AzureBlobRest:
     def _url(self, path: str) -> str:
         return f"{self._base}/{quote(path)}"
 
-    def _send(self, path: str) -> httpx.Response:
+    def _send(self, path: str) -> httpx2.Response:
         """Send the ``HEAD``. The account-key test path overrides this one method."""
         headers = {"x-ms-version": _AZURE_VERSION}
         url = self._url(path)
@@ -457,10 +457,10 @@ class AzureBlobRest:
         """
         try:
             response = self._send(path)
-        except httpx.HTTPError as exc:
+        except httpx2.HTTPError as exc:
             msg = f"read the properties of {path}: {type(exc).__name__}: {exc}"
             raise BlobStoreError(msg, path=path) from exc
-        if response.status_code == httpx.codes.NOT_FOUND:
+        if response.status_code == httpx2.codes.NOT_FOUND:
             return None
         if not response.is_success:
             msg = f"read the properties of {path}: HTTP {response.status_code}"
@@ -628,8 +628,8 @@ class BlobInventoryStorage:
             raise InventoryWriteRefusedError(msg)
         endpoint = _endpoint(store)
         try:
-            response = httpx.head(endpoint)
-        except (httpx.HTTPError, httpx.InvalidURL) as exc:
+            response = httpx2.head(endpoint)
+        except (httpx2.HTTPError, httpx2.InvalidURL) as exc:
             msg = f"{self.location}: cannot read the storage clock at {endpoint}: {exc}"
             raise InventoryWriteRefusedError(msg) from exc
         return self._checked(endpoint, response.headers.get("date"))

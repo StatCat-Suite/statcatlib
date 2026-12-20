@@ -3,7 +3,7 @@
 Azurite keeps the MD5 of a single-shot Put, as Azure documents, so these tests
 check the digest path end to end. None of them reaches real Azure, and none
 exercises the bearer token, which `tests/test_azure_blob_rest.py` covers with
-`pytest-httpx` and the real-account checklist proves.
+`HttpMock` and the real-account checklist proves.
 """
 
 from __future__ import annotations

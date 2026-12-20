@@ -284,7 +284,7 @@ version, when `lazy import` (PEP 810) can replace them.
 - `_token_identity(store) -> TokenIdentity | None`: the store's credential provider
   when it is a `TokenIdentity`.
 - `AzureBlobRest(location)`: `head(path) -> RemoteFile | None`, `Get Blob Properties`
-  by `httpx` with `x-ms-version: 2023-11-03` and the bearer token, for the `Content-MD5`
+  by `httpx2` with `x-ms-version: 2023-11-03` and the bearer token, for the `Content-MD5`
   `obstore` cannot read. A config with no `container_name`, as on a non-Azure store,
   raises `ValueError`. Only a 404 returns `None`; any other failure raises
   `BlobStoreError`, so a missing role never reads as a missing file. `_send` is the one
@@ -629,13 +629,13 @@ Imports only sdmxlib, so `inventory.py` can import it.
 - Run: `just ci`
 - Unit tier only: `uv run pytest -m unit`
 - The blob writer: `tests/test_blob_storage.py` (unit, over `MemoryStore`,
-  with `pytest-httpx` for the clock; `_ObjectOps.list` in `TestList`) and `just test-stores`:
+  with `HttpMock` for the clock; `_ObjectOps.list` in `TestList`) and `just test-stores`:
   `tests/stores/test_blob_conformance.py` (sdmxlib's conformance suite over
   Azurite), `tests/stores/test_blob_writer.py` (conditional headers, by a
   recording proxy) and `tests/stores/test_admin_blob.py` (`CatalogAdmin` and
   `advance_current` over Azurite, a listing under the store's prefix). The tier needs a container runtime and fails without one.
 - The upload: `tests/test_upload.py` (unit, over `MemoryStore`),
-  `tests/test_azure_blob_rest.py` (unit, the bearer path by `pytest-httpx`),
+  `tests/test_azure_blob_rest.py` (unit, the bearer path by `HttpMock`),
   `tests/test_cli_upload.py` (unit, the command) and
   `tests/stores/test_upload_store.py` (Azurite, with an account-key digest read).
   Nothing here runs on real Azure: `docs/api/blob.md` lists the real-account checklist.
