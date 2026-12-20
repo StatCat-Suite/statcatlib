@@ -487,7 +487,8 @@ Inventory and seals editions:
   after the version), item 8 `publish-order` (a data edition entering live
   matches only an embargoed home edition). The rules compare editions of
   different products only, and an entry with entries at its own canonical form
-  only (`canonical_form_at`: form 1 below store schema 2.55; a data edition whose
+  only (`canonical_form_of`: the entry's `canonical_form`, else
+  `canonical_form_at`, form 1 below store schema 2.55; a data edition whose
   home holds a URN only at another form is refused under item 4, GH-185). They read an incoming edition's artefacts through
   the writer's `ManifestArtefacts` (manifest SHA-256 checked, cached by edition
   and SHA), and every other entry's from its leaf entry when filled, else from
@@ -885,7 +886,7 @@ stating it.
 - **HTTP**: `httpx`
 - **SDMX dependency**: `sdmxlib` (ingest, store, query, editions and the Inventory; the domain model takes only `InternationalString`).
   Every suite library is pre-1.0, so a minor bump may break: `pyproject.toml`
-  caps each suite dependency below its next minor (`sdmxlib>=0.100.1,<0.101`),
+  caps each suite dependency below its next minor (`sdmxlib>=0.100.3,<0.101`),
   and the PR that adopts a new minor raises the cap (GH-67).
 - **Testing**: `pytest`
 - the `ruff.toml` file will NEVER be changed to fix a linting error. If a fix can't be made ask the user to change it.

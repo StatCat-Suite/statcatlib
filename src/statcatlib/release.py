@@ -1358,7 +1358,7 @@ class ReleaseJob:
             and entry.previous == manifest.previous
             and entry.schema_version == manifest.schema_version
         ]
-        dataflows, pull_bytes, artefacts = recorded_routing(routing_fields(manifest))
+        dataflows, pull_bytes, artefacts, canonical_form = recorded_routing(routing_fields(manifest))
         try:
             nxt = record(
                 leaf,
@@ -1376,6 +1376,7 @@ class ReleaseJob:
                 artefacts=artefacts,
                 dataflows=dataflows,
                 pull_bytes=pull_bytes,
+                canonical_form=canonical_form,
             )
             for old in corrected:
                 nxt = supersede_pending(nxt, old, by=edition_id, now=now)

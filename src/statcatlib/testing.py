@@ -45,6 +45,7 @@ from typing import TYPE_CHECKING
 import pyarrow as pa
 import sdmxlib as sl
 from attrs import field, frozen
+from sdmxlib.edition import CANONICAL_FORM
 from sdmxlib.inventory import PartialRecord, record
 from sdmxlib.storage.schema import SCHEMA_VERSION
 from sdmxlib.testing import synthetic_edition
@@ -700,6 +701,7 @@ def _inventory_leaf(product_id: str, *, now: datetime, seed: int, embargoed: flo
         artefacts=records if artefacts else None,
         dataflows=[urn.dataflow(CODR_AGENCY, f"DF_{name}_1")],
         pull_bytes=_INVENTORY_PULL_BYTES,
+        canonical_form=CANONICAL_FORM,
     )
 
 
@@ -723,7 +725,8 @@ def inventory_corpus(
     ``data`` entry at sdmxlib's store schema, so `sdmxlib.inventory.LiveInventory`
     counts it. The share `corpus_embargoed` picks is embargoed, with a
     ``release_at`` in the year 2100. Each entry carries one dataflow URN named
-    from the product id and ``pull_bytes`` 13,131,776. Its edition id, in the
+    from the product id, ``pull_bytes`` 13,131,776 and sdmxlib's
+    ``CANONICAL_FORM`` as its ``canonical_form``. Its edition id, in the
     form of a UUIDv7, and its ``manifest_sha256`` are hashes. The first commit
     is at a fixed time in 2026, and each later one a millisecond on.
 

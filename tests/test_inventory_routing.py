@@ -115,6 +115,7 @@ class TestRecorded:
         assert expected.pull_bytes > 0
         assert entry.artefacts == manifest_records(manifest)
         assert entry.artefacts
+        assert entry.canonical_form == manifest.canonical_form == sdmxlib.edition.CANONICAL_FORM
 
     def test_a_structure_edition_records_its_artefacts_and_no_dataflow(
         self, structure_catalog: tuple[Path, str]
@@ -127,6 +128,7 @@ class TestRecorded:
             assert entry.pull_bytes == routing_fields(manifest).pull_bytes
             assert entry.artefacts == manifest_records(manifest)
             assert entry.artefacts
+            assert entry.canonical_form == manifest.canonical_form
 
     def test_a_batched_data_edition_records_its_artefacts(self, structure_catalog: tuple[Path, str]) -> None:
         root, edition_id = structure_catalog
@@ -137,6 +139,7 @@ class TestRecorded:
         assert len(entry.dataflows) == 1
         records = manifest_records(manifest)
         assert entry.artefacts == records
+        assert entry.canonical_form == manifest.canonical_form
         assert any(record.partial_of is not None for record in records.values()), "a table holds partials"
 
     def test_a_journal_repair_records_them(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -167,6 +170,7 @@ class TestRecorded:
         assert entry.pull_bytes == routing_fields(manifest).pull_bytes
         assert entry.artefacts == manifest_records(manifest)
         assert entry.artefacts
+        assert entry.canonical_form == manifest.canonical_form
 
     def test_a_journal_repair_records_a_structure_editions_artefacts(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -257,6 +261,7 @@ class TestKept:
                 dataflows=fields.dataflows,
                 pull_bytes=fields.pull_bytes,
                 artefacts=fields.artefacts,
+                canonical_form=fields.canonical_form,
             )
             return Change(leaves={"p": leaf}, retired=stones)
 
@@ -266,6 +271,7 @@ class TestKept:
         assert (entry.dataflows, entry.pull_bytes) == (recorded.dataflows, recorded.pull_bytes)
         assert entry.artefacts == recorded.artefacts == fields.artefacts
         assert entry.artefacts
+        assert entry.canonical_form == recorded.canonical_form == fields.canonical_form
 
 
 class TestVerify:
@@ -303,6 +309,18 @@ class TestVerify:
         self._edit_entry(root, "p", edition_id, dataflows=("urn:other",))
         (finding,) = diagnostics.verify_catalog(root).findings
         assert "dataflows" in finding.detail
+
+    def test_an_edited_canonical_form_is_a_finding(self, data_catalog: tuple[Path, str, str]) -> None:
+        root, edition_id, _ = data_catalog
+        self._edit_entry(root, "p", edition_id, canonical_form="0")
+        (finding,) = diagnostics.verify_catalog(root).findings
+        assert "canonical_form 0" in finding.detail
+
+    def test_an_entry_without_a_canonical_form_is_skipped(self, data_catalog: tuple[Path, str, str]) -> None:
+        root, edition_id, _ = data_catalog
+        self._edit_entry(root, "p", edition_id, canonical_form=msgspec.UNSET)
+        report = diagnostics.verify_catalog(root)
+        assert report.ok, report.findings
 
     def test_an_entry_without_the_fields_is_skipped(self, data_catalog: tuple[Path, str, str]) -> None:
         root, edition_id, _ = data_catalog

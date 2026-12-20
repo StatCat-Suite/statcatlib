@@ -133,8 +133,8 @@ constants, `IncompatibleCatalogError`, `IncompatibleIndexError`, `Row` and
 - `settle_journal(writer, product_dir, product_id, lifecycle, *,
   exclude=())` applies the journal rule catalog-wide (`_Repair` runs the
   publish checks and the one commit, with each edition's `routing_fields`);
-  `recorded_routing(fields)` gives `record` both routing fields and
-  `artefacts`, for every kind (GH-125 part 4); `record_journalled(...)` is its pure
+  `recorded_routing(fields)` gives `record` both routing fields,
+  `artefacts` and `canonical_form`, for every kind (GH-125 part 4, GH-193); `record_journalled(...)` is its pure
   part per product, taking each entry as `(JournalEntry, manifest_sha256,
   schema_version, kind)`.
 - `fold_lifecycle(leaf, manifest) -> Lifecycle`: the lifecycle the release
@@ -348,9 +348,12 @@ Imports only sdmxlib, so `inventory.py` can import it.
   release, and `doctor` warns.
 - `cited_structures(full, artefacts)`: the structure editions, any state, a
   live or embargoed data edition's `partial_of` cites (prune keeps them).
-- `canonical_form_at(schema_version)`: the canonical form an entry's
-  fingerprints are at, from its store schema: `"1"` below 2.55 (statcatlib
-  0.23 and earlier), else sdmxlib's `CANONICAL_FORM` (GH-185). Every rule,
+- `canonical_form_of(entry)`: the canonical form an entry's fingerprints are
+  at: its `canonical_form`, which every writer here fills from sdmxlib 0.100.3
+  on (GH-193), else `canonical_form_at(entry.schema_version)`.
+  `canonical_form_at(schema_version)` is the form from the store schema alone,
+  for an entry written without the field: `"1"` below 2.55 (statcatlib 0.23
+  and earlier), else sdmxlib's `CANONICAL_FORM` (GH-185). Every rule,
   `stale_editions` and `cited_structures` compare an entry with entries at its
   own form only; item 4 refuses a data edition whose URN's home holds it only
   at another form, naming both forms.
@@ -454,7 +457,7 @@ Imports only sdmxlib, so `inventory.py` can import it.
   working copy open; raise `NonFastForwardError` when the base is no
   longer the live edition; the cross-product pre-check (`_cross_precheck`:
   `_planned(full)`, a provisional `record` with a placeholder
-  `manifest_sha256`, checked by `precheck_refusals` when `_may_be_refused`
+  `manifest_sha256` and this sdmxlib's `CANONICAL_FORM`, checked by `precheck_refusals` when `_may_be_refused`
   says a rule could refuse it; `_own_artefacts` fingerprints the store's
   artefacts as the seal does, each partial's `partial_of` from `_cuts`),
   whose `CrossProductRuleError` leaves the working copy open; rebuild the search index and `drop_carried`;

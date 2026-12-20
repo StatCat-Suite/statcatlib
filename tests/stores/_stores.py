@@ -568,7 +568,7 @@ def record_uploaded(
     full = writer.full()
     head = None if full is None else full.root
     sha = sha256_hex((edition_dir / MANIFEST_NAME).read_bytes())
-    dataflows, pull_bytes, artefacts = recorded_routing(routing_fields(manifest))
+    dataflows, pull_bytes, artefacts, canonical_form = recorded_routing(routing_fields(manifest))
     held = full.leaf(product) if full is not None and product in full.products() else None
     leaf = record(
         held,
@@ -586,6 +586,7 @@ def record_uploaded(
         dataflows=dataflows,
         pull_bytes=pull_bytes,
         artefacts=artefacts,
+        canonical_form=canonical_form,
     )
     writer.try_commit(head, {product: leaf}, kind="seal", reason="record_uploaded")
     return Edition(manifest.edition_id, product, manifest.previous, sha)

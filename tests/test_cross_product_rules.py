@@ -65,8 +65,13 @@ class Catalog:
         embargo: bool = False,
         filled: bool = False,
         schema_version: str = SCHEMA_VERSION,
+        canonical_form: str | None = None,
     ) -> tuple[str, Leaf]:
-        """The product's next leaf with a new edition recorded, *filled* with *artefacts*; nothing is written."""
+        """The product's next leaf with a new edition recorded, *filled* with *artefacts*; nothing is written.
+
+        A *canonical_form* is recorded in the entry; ``None`` records none, as
+        statcatlib before sdmxlib 0.100.3 did.
+        """
         self._n += 1
         edition = _edition(self._n)
         leaf = self.leaves.get(product)
@@ -83,6 +88,7 @@ class Catalog:
             embargo=embargo,
             now=_NOW,
             artefacts=artefacts if filled else None,
+            canonical_form=canonical_form,
         )
         self.held[edition] = dict(artefacts)
         return edition, nxt
@@ -391,6 +397,40 @@ class TestCanonicalForms:
             "2",
         ]
 
+    def test_an_entrys_canonical_form_wins_over_its_store_schema(self) -> None:
+        """An edition sealed by sdmxlib 0.100.0 records form 1 at store schema 2.55 (GH-193)."""
+        leaf = record(
+            None,
+            product_id="p",
+            kind="data",
+            lifecycle="revisable",
+            edition_id=_edition(1),
+            previous=None,
+            manifest_sha256="0" * 64,
+            schema_version="2.55",
+            embargo=False,
+            now=_NOW,
+            canonical_form="1",
+        )
+        (entry,) = leaf.editions
+        assert cross_product.canonical_form_of(entry) == "1"
+
+    def test_an_entry_without_a_canonical_form_takes_its_store_schemas(self) -> None:
+        leaf = record(
+            None,
+            product_id="p",
+            kind="data",
+            lifecycle="revisable",
+            edition_id=_edition(1),
+            previous=None,
+            manifest_sha256="0" * 64,
+            schema_version=_FORM_1,
+            embargo=False,
+            now=_NOW,
+        )
+        (entry,) = leaf.editions
+        assert cross_product.canonical_form_of(entry) == "1"
+
     @pytest.fixture
     def old(self, tmp_path: Path) -> Catalog:
         """A catalog whose structure-geo holds CL_GEO at ``g1`` in one live edition at 2.54."""
@@ -411,6 +451,24 @@ class TestCanonicalForms:
         assert "canonical form 2" in refusal.message
         assert "at form 1" in refusal.message
         assert "Seal the structure product again" in refusal.message
+
+    def test_the_rules_compare_by_the_recorded_form_where_the_schema_rule_disagrees(self, old: Catalog) -> None:
+        """A 2.55 data edition recording form 1 is compared with the form 1 home, and a stale copy is found."""
+        _, leaf = old.seal("table-a", "data", {GEO: cut("g1")}, canonical_form="1")
+        assert old.refusals({"table-a": leaf}) == {}
+        _, stale = old.seal("table-b", "data", {GEO: cut("g0")}, canonical_form="1")
+
+        (refusal,) = old.refusals({"table-b": stale}).values()
+
+        assert refusal.rule == "full-artefacts"
+        assert "matches no live or embargoed edition" in refusal.message
+
+    def test_a_recorded_form_2_at_2_54_is_kept_from_the_form_1_home(self, old: Catalog) -> None:
+        """The recorded form decides the derived lists as well: no form 1 home edition is cited or compared."""
+        _, leaf = old.seal("table-a", "data", {GEO: cut("g0")}, schema_version=_FORM_1, canonical_form="2")
+        old.keep("table-a", leaf)
+        assert cross_product.stale_editions(old.full(), old.read) == []
+        assert cross_product.cited_structures(old.full(), old.read) == set()
 
     def test_a_data_edition_at_the_homes_form_is_compared(self, old: Catalog) -> None:
         _, leaf = old.seal("table-a", "data", {GEO: cut("g1")}, schema_version=_FORM_1)

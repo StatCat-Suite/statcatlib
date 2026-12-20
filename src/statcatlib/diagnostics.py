@@ -5,8 +5,8 @@ Two functions, each run by a ``statcat`` command:
 - `verify_catalog` (``statcat verify-catalog PATH``) reads the newest valid
   Inventory version with `sdmxlib.inventory.FullInventory`. It checks every
   root the read protocol skipped, every leaf, and, for every entry the leaves
-  hold, the ``manifest_sha256`` the Inventory records and the routing fields
-  and artefact records it holds. It then runs
+  hold, the ``manifest_sha256`` the Inventory records and the routing fields,
+  artefact records and ``canonical_form`` it holds. It then runs
   `sdmxlib.edition.check_edition` at the ``publish`` profile with
   `statcatlib.bundle.check_catalog`, which checks every file the manifest
   lists, the shared ``data/`` files included, each partial against the
@@ -287,9 +287,9 @@ def _structures_for(full: FullInventory, root: Path, product_id: str) -> list[Pa
 
 
 def _routing_findings(leaf_file: str, entry: LeafEntry, edition_dir: Path) -> list[VerifyFinding]:
-    """Each filled routing field or artefact record of *entry* that differs from its manifest (`verify_entry`).
+    """Each filled routing field, artefact record or canonical form of *entry* that differs from its manifest.
 
-    The caller has checked the manifest's SHA-256. A manifest that cannot be
+    `verify_entry` makes the comparison. The caller has checked the manifest's SHA-256. A manifest that cannot be
     parsed is left to `check_edition`, which reports it.
     """
     try:
@@ -337,7 +337,7 @@ def verify_catalog(path: str | Path) -> VerifyReport:
     against its name and sdmxlib's leaf rules; for each entry of the leaf, in
     every state but retired, it compares ``manifest.json`` with the
     ``manifest_sha256`` the Inventory records, compares the entry's filled
-    ``dataflows``, ``pull_bytes`` and ``artefacts`` with the manifest's
+    ``dataflows``, ``pull_bytes``, ``artefacts`` and ``canonical_form`` with the manifest's
     (`sdmxlib.inventory.verify_entry`; an entry without them is skipped), then runs
     ``check_edition(at="publish", extensions={"statcat": check_catalog})``,
     which checks the size and digests of every file the manifest lists,
