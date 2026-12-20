@@ -108,7 +108,8 @@ exclude_lines = [
 dev = [
     "azure-identity>=1",
     "lancedb>=0.39",
-    "mkdocstrings[python]>=1.0.3",
+    # 1.0.3 to 1.0.6 fail the docs build against pymdown-extensions 14.
+    "mkdocstrings[python]>=1.0.7",
     # The JSON-order test of a LocalisedString label imports it; at runtime
     # msgspec arrives through sdmxlib (docs/design/label-lookup.md, LL-D10).
     "msgspec>=0.22",
