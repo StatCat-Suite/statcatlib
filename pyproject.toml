@@ -30,9 +30,9 @@ dependencies = [
     # suite installs one HTTP stack (GH-188). It verifies TLS against the
     # system trust store.
     "httpx2>=2.16.0",
-    # <0.97: every suite library is pre-1.0, so a minor bump may break
+    # <0.106: every suite library is pre-1.0, so a minor bump may break
     # (GH-67).
-    "sdmxlib>=0.100.3,<0.101",
+    "sdmxlib>=0.105.0,<0.106",
 ]
 
 [project.optional-dependencies]
