@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.27.0] - 2026-12-24
+
+### Breaking Changes
+
+statcatlib requires `sdmxlib>=0.106.0,<0.107`, so an install that holds
+sdmxlib 0.105 upgrades it with statcatlib. The store schema stays 2.55 and the
+canonical form stays `"2"`, so an edition sealed with sdmxlib 0.100.1 or later
+opens as it is, no product is sealed again and no search index is rebuilt. The
+manifest format, the Inventory format, the `statcat` schema, the `statcat`
+section format and search index format 4 do not change. sdmxlib 0.106 breaks
+`sdmxlib.migration`, which statcatlib does not call: a plan for `Target.fmr`
+and `Applied.expected_for` count an agency as declared only when `held=` says
+so. The
+[upgrading guide](https://statcat-suite.github.io/statcatlib/upgrading/#0270-sdmxlib-01060)
+links sdmxlib's guide for code that calls them.
+
+- **deps**: Require sdmxlib>=0.106.0,<0.107 (GH-201)
+
 ## [0.26.0] - 2026-12-24
 
 ### Breaking Changes
