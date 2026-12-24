@@ -886,7 +886,7 @@ stating it.
 - **HTTP**: `httpx2`, Pydantic's fork of httpx 0.28.1, as sdmxlib uses (GH-188). Tests answer its requests with `HttpMock` (`tests/_http_mock.py`, the `http_mock` fixture).
 - **SDMX dependency**: `sdmxlib` (ingest, store, query, editions and the Inventory; the domain model takes only `InternationalString`).
   Every suite library is pre-1.0, so a minor bump may break: `pyproject.toml`
-  caps each suite dependency below its next minor (`sdmxlib>=0.100.3,<0.101`),
+  caps each suite dependency below its next minor (`sdmxlib>=0.105.0,<0.106`),
   and the PR that adopts a new minor raises the cap (GH-67).
 - **Testing**: `pytest`
 - the `ruff.toml` file will NEVER be changed to fix a linting error. If a fix can't be made ask the user to change it.

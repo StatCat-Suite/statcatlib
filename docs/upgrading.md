@@ -5,6 +5,21 @@ statcatlib is pre-1.0, so a minor version may break; the
 [CHANGELOG](https://github.com/StatCat-Suite/statcatlib/blob/main/CHANGELOG.md)
 lists every change.
 
+## 0.26.0: sdmxlib 0.105.0
+
+statcatlib requires `sdmxlib>=0.105.0,<0.106`
+([GH-198](https://github.com/StatCat-Suite/statcatlib/issues/198)), so an
+install that holds sdmxlib 0.100 upgrades it with statcatlib. The store
+schema stays 2.55 and the canonical form stays `"2"`, so an edition sealed
+with sdmxlib 0.100.3 opens as it is and no product is sealed again. The
+manifest format, the Inventory format, 1.2, the `statcat` schema, the
+`statcat` section format and search index format 4 do not change.
+
+sdmxlib 0.102, 0.103 and 0.104 break `sdmxlib.migration` and
+`FmrRegistry.submit`, which statcatlib does not call. Code that calls them
+beside statcatlib follows
+[sdmxlib's upgrading guide](https://statcat-suite.github.io/sdmxlib/upgrading/).
+
 ## 0.25.0: httpx2 in place of httpx, and the canonical form in each leaf entry
 
 ### httpx2 in place of httpx
