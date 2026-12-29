@@ -5,6 +5,25 @@ statcatlib is pre-1.0, so a minor version may break; the
 [CHANGELOG](https://github.com/StatCat-Suite/statcatlib/blob/main/CHANGELOG.md)
 lists every change.
 
+## 0.28.0: sdmxlib 0.107.0
+
+statcatlib requires `sdmxlib>=0.107.0,<0.108`
+([GH-204](https://github.com/StatCat-Suite/statcatlib/issues/204)), so an
+install that holds sdmxlib 0.106 upgrades it with statcatlib. The store
+schema stays 2.55 and the canonical form stays `"2"`, so an edition sealed
+with sdmxlib 0.100.1 or later opens as it is, no product is sealed again and
+no search index is rebuilt. The manifest format, the Inventory format, 1.2,
+the `statcat` schema, the `statcat` section format and search index format 4
+do not change.
+
+sdmxlib 0.107 breaks `sdmxlib.migration`, which statcatlib does not import:
+`plan(..., held=)` on `Target.fmr` asks a new question, `fmr.held-version`,
+about each version the registry does not hold of an artefact it holds at a
+stable version, and `Plan.apply` raises until the question is answered
+([sdmxlib GH-714](https://github.com/StatCat-Suite/sdmxlib/issues/714)). Code
+that plans a migration beside statcatlib follows
+[sdmxlib's upgrading guide](https://statcat-suite.github.io/sdmxlib/upgrading/).
+
 ## 0.27.0: sdmxlib 0.106.0
 
 statcatlib requires `sdmxlib>=0.106.0,<0.107`
