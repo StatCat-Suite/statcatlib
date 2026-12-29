@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.29.0] - 2026-12-29
+
+### Breaking Changes
+
+statcatlib requires `sdmxlib>=0.108.0,<0.109`, so an install that holds
+sdmxlib 0.107 upgrades it with statcatlib. The store schema stays 2.55 and the
+canonical form stays `"2"`, so an edition sealed with sdmxlib 0.100.1 or later
+opens as it is, no product is sealed again and no search index is rebuilt. The
+manifest format, the Inventory format, the `statcat` schema, the `statcat`
+section format and search index format 4 do not change. sdmxlib 0.108 has no
+breaking change: it changes `FmrRegistry.submit` and `sdmxlib.migration`, which
+statcatlib does not call. The
+[upgrading guide](https://statcat-suite.github.io/statcatlib/upgrading/#0290-sdmxlib-01080)
+names both changes.
+
+- **deps**: Require sdmxlib>=0.108.0,<0.109 (GH-207)
+
 ## [0.28.0] - 2026-12-29
 
 ### Breaking Changes
